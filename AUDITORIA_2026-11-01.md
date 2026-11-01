@@ -2,6 +2,11 @@
 
 Fecha: 1 de noviembre de 2026 (America/Cancun).
 
+Publicación en GitHub: [VALIDACION_GITHUB.md](VALIDACION_GITHUB.md) contiene la
+verificación renovada y el alcance de la rama. Los registros brutos, respaldos y
+scripts locales citados a continuación se conservan en la máquina y se excluyen
+del árbol publicado; no son requisitos para ejecutar la suite.
+
 ## Alcance y resultado
 
 Revisión de arquitectura, supervisor, trabajador, SQLite, Gemini, contadores, carga de datos, validación temporal, Strategy Vault y reportes. Se corrigieron fallos reproducibles y se añadieron pruebas. Esto mejora la fiabilidad del laboratorio; **no demuestra ventaja estadística ni certifica ninguna estrategia**.

@@ -112,6 +112,9 @@ def connect():
 
 
 def initialize():
+    from schema_migrations import migrate
+    with connect() as migration_connection:
+        migrate(migration_connection)
     with connect() as c:
         c.executescript('''
         CREATE TABLE IF NOT EXISTS jobs (
@@ -157,16 +160,27 @@ def initialize():
     init_registry()
 
 
-def new_job(data_path, config, model):
+def new_job(data_path, config, model, *, campaign_id=None):
     initialize()
     ident = uuid.uuid4().hex[:12]
     now = time.time()
     with connect() as c:
+        if campaign_id:
+            c.execute('BEGIN IMMEDIATE')
+            campaign=c.execute('SELECT current_job_id,stop_requested FROM autonomous_campaigns WHERE id=?',(campaign_id,)).fetchone()
+            if not campaign or campaign['stop_requested']:
+                raise ValueError('Campaign unavailable or stopping')
+            if campaign['current_job_id']:
+                return campaign['current_job_id']
         c.execute('''INSERT INTO jobs
             (id,status,created,updated,stage,stage_started,progress,attempts,max_attempts,model,data_path,config)
             VALUES (?,?,?,?,?,?,?,?,?,?,?,?)''',
             (ident,'EN_COLA',now,now,'Preparación',now,0,0,int(config['max_attempts']),
              model,str(data_path),json.dumps(config)))
+        if campaign_id:
+            c.execute('UPDATE autonomous_campaigns SET current_job_id=?,updated=? WHERE id=?',(ident,now,campaign_id))
+            c.execute('INSERT INTO durable_checkpoints VALUES(?,?,?,?)',
+                      (campaign_id,'created:'+ident,json.dumps({'job_id':ident}),now))
     event(ident, 'Director', 'Misión creada; aguardando al trabajador.')
     return ident
 
@@ -223,6 +237,12 @@ def get_trials(job_id):
 
 def add_trial(job_id, attempt, specs, metrics, score):
     with connect() as c:
+        c.execute('BEGIN IMMEDIATE')
+        previous=c.execute('SELECT specs,metrics,score FROM trials WHERE job_id=? AND attempt=?',(job_id,attempt)).fetchone()
+        if previous:
+            if json.loads(previous['specs'])!=specs or json.loads(previous['metrics'])!=metrics or previous['score']!=float(score):
+                raise ValueError('Attempt already committed with different results')
+            return
         c.execute('INSERT INTO trials (job_id,attempt,created,specs,metrics,score) VALUES (?,?,?,?,?,?)',
                   (job_id, attempt, time.time(), json.dumps(specs), json.dumps(metrics), float(score)))
 

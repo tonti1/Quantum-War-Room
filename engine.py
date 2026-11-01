@@ -488,9 +488,6 @@ def _backtest_impl(df, specs, cfg, active_families=None):
         summary['daily_strategy_correlation'] = ddf[list(FAMILIES)].corr().round(3).where(lambda x: x.notna(), None).to_dict()
     else:
         summary['daily_strategy_correlation']={}
-    if os.environ.get('QWR_ACTIVE_JOB_ID'):
-        from core import increment_backtests
-        increment_backtests(os.environ['QWR_ACTIVE_JOB_ID'])
     return {'summary':summary,'trades':trades,'daily':daily,
             'curve':[{'time':str(t),'equity':round(float(v),2)} for t,v in curve_s.items()]}
 
@@ -681,7 +678,7 @@ def robustness(df, specs, cfg, active_families=None, all_families_required=False
 def backtest(df, specs, cfg, active_families=None):
     """Backtest auditado: registra comienzo y fin reales y el rango histórico.
 
-    El contador existente permanece dentro de _backtest_impl para evitar doble conteo.
+    Archivo, checkpoint y contadores se confirman en una sola transacción.
     """
     started=time.time()
     active=tuple(FAMILIES if active_families is None else active_families)
@@ -693,7 +690,15 @@ def backtest(df, specs, cfg, active_families=None):
             if not math.isfinite(minutes) or minutes<=0:
                 raise ValueError('Temporalidad inválida para hold_minutes.')
             cfg={**cfg,'hold_bars':max(1,round(float(cfg['hold_minutes'])/minutes))}
+        archive=None
+        if job:
+            from experiment_archive import prepare,lookup,commit
+            archive=prepare(df,specs,cfg,active,job)
+            saved=lookup(archive[0])
+            if saved:return saved['result']
         result=_backtest_impl(df,specs,cfg,active_families=active_families)
+        if archive:
+            commit(*archive,result)
     except BaseException as exc:
         if job:
             from research_registry import record_test_backtest

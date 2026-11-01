@@ -464,7 +464,7 @@ def _run(cid):
                            'campaign_defer_wfa':True,'campaign_formula_explore':True,
                            'campaign_iteration':int(state['cycles']),
                            'seed':int(settings['seed'])+int(state['cycles'])*993}
-                job_id=new_job(state['data_path'],batch_cfg,state['model'])
+                job_id=new_job(state['data_path'],batch_cfg,state['model'],campaign_id=cid)
                 change(cid,current_job_id=job_id,phase='Hipótesis y backtests',heartbeat_at=time.time())
                 j=get_job(job_id)
                 tell(cid,'CICLO',f'Ciclo {int(state["cycles"])+1}, misión {job_id}.')
@@ -512,10 +512,8 @@ def _run(cid):
                 change(cid,status='INVESTIGANDO',phase='Buscando alternativas')
             # Commit only AFTER all scientific outputs have been persisted.
             # A crash before this transaction resumes the same completed mission.
-            with connect() as db:
-                db.execute('''UPDATE autonomous_campaigns
-                    SET cycles=cycles+1, api_requests=api_requests+?, current_job_id='', updated=?
-                    WHERE id=? AND current_job_id=?''', (int(j['requests']),time.time(),cid,job_id))
+            from campaign_checkpoints import finish_cycle
+            finish_cycle(cid,job_id)
             save_campaign_report(cid)
             # El supervisor NO termina tras 3 estrategias, aunque la cartera pase proxy.
     except Exception as exc:
