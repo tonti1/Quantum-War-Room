@@ -66,6 +66,14 @@ Los resultados de optimización no son validados. Evita modificar el holdout.
 
 
 def gemini_propose(model, past, request_budget, market_context=None, paper_context=None, shared_memory=None):
+    from campaign_checkpoints import durable_proposal
+    job=os.environ.get('QWR_ACTIVE_JOB_ID')
+    attempt=os.environ.get('QWR_CURRENT_ATTEMPT')
+    call=lambda: _gemini_propose(model,past,request_budget,market_context,paper_context,shared_memory)
+    return durable_proposal(job,attempt,call) if job and attempt else call()
+
+
+def _gemini_propose(model, past, request_budget, market_context=None, paper_context=None, shared_memory=None):
     key = os.environ.get('GEMINI_API_KEY','').strip()
     if not key or key=='PEGA_AQUI_TU_CLAVE_NUEVA':
         raise RuntimeError('Falta GEMINI_API_KEY en .env. Genera una clave NUEVA en Google AI Studio.')
@@ -703,7 +711,11 @@ def _run(job_id):
             return
         os.environ['QWR_CURRENT_ATTEMPT']=str(attempt)
         source_is_api=(attempt==1 or (attempt-1)%int(cfg.get('python_candidates_per_idea',6))==0)
-        if source_is_api and used_requests>=int(cfg['max_requests']):
+        from campaign_checkpoints import proposal_state
+        prior_proposal=proposal_state(job_id,attempt)
+        if prior_proposal:
+            source_is_api=True
+        if source_is_api and used_requests>=int(cfg['max_requests']) and not prior_proposal:
             source_is_api=False
             event(job_id,'Director','Presupuesto local de Gemini agotado: continúan propuestas Python; no se consultará el modelo.','warning')
         progress(job_id,attempt,attempts,.06,
@@ -725,7 +737,8 @@ def _run(job_id):
                         part=min(1.,remaining)
                         time.sleep(part)
                         remaining-=part
-            used_requests+=1
+            if not prior_proposal or prior_proposal['state']!='completed':
+                used_requests+=1
             last_gemini_at=time.monotonic()
             try:
                 try:
