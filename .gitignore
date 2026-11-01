@@ -30,6 +30,7 @@ backup*/
 *.sqlite3-*
 *.zip
 ui_preferences.json
+/experiments/
 
 # Local audit records and maintenance scripts stay on disk
 /audit/*
