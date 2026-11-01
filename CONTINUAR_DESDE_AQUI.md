@@ -1,51 +1,42 @@
-# Continuación: checkpoints de campañas
+# Continuar Quantum War Room
 
-Rama: feat/persistencia-reproducibilidad. No modificar main.
-Se conservaron los commits a676df2 y 3a055f4 y el trabajo anterior.
+Rama: feat/persistencia-reproducibilidad. PR #2, borrador; no fusionar.
+Se conservan los commits y checkpoints anteriores. No se modificó main.
 
-## Implementado en esta etapa
-- Creación de misión, asociación a campaña y checkpoint en una transacción.
-- Confirmación idempotente del ciclo, incremento de solicitudes y liberación de misión en una transacción.
-- Propuestas Gemini persistidas por misión/intento. Una respuesta confirmada se reutiliza.
-- Una petición con resultado desconocido tras una caída NO se reenvía automáticamente.
-- 429 explícito permite reintentar, conservando el presupuesto de la misión.
-- Persistencia de trials idempotente; un resultado diferente para el mismo intento se rechaza sin sobrescribirlo.
-- Pruebas de rollback, fallos de asociación, muerte de subproceso y reinicio después de commit.
+## Implementado
+Migraciones iniciales y checkpoints de campañas; archivo inmutable de nuevos
+backtests con contexto de misión; identidad determinista y entradas/resultados
+archivados; confirmación atómica de manifiesto/checkpoint/ledger/contadores;
+CLI offline con verificación de integridad/versiones; comparación de operaciones,
+PnL, drawdown, profit factor y resultado completo; informe Markdown para Obsidian.
+Ver REPRODUCIBILIDAD.md para comandos, restricciones y límites exactos.
 
 ## Evidencia
-Etapas previas: 16 pruebas focalizadas, después 116 y 117 aprobadas en la suite.
-Resultado final: consultar audit/checkpoint-release-tests.txt (registro local ignorado).
-Conservación: audit/preservation.json confirma 285 archivos originales intactos,
-17 tablas sin filas originales perdidas/modificadas y SQLite integrity_check=ok.
-La comprobación abrió la base real en modo de solo lectura; no se migró.
+Etapa inicial: 13 pruebas focalizadas aprobadas. Primera suite: 126 aprobadas,
+1 omitida (reportlab). Pruebas de reproducción ampliadas: 9 aprobadas.
+Resultado final completo: audit/replay-release-tests.txt, archivo local ignorado.
+Conservación comprobada en modo solo lectura: 285 archivos originales y registros
+de 17 tablas intactos; integrity_check=ok. No se migró la base real.
+Pruebas cubren alteración de datos/manifiesto, datos ausentes, versión incompatible,
+replay sin red, CLI en proceso separado, discrepancias de resultados y rollback
+atómico. No se abrió ni reprodujo el holdout final.
 
-## Límites importantes
-No existe garantía exactly-once para servicios externos sin idempotencia del proveedor.
-Un resultado Gemini desconocido requiere conciliación manual; no borrar su checkpoint
-para forzar otro envío. Las solicitudes iniciadas antes de esta versión carecen de esa
-protección retrospectiva. No se configuró el inicio automático de Windows: reanudar
-la campaña desde la interfaz o ejecutar autonomous_campaign.py ID tras reiniciar.
-Un cálculo incompleto puede repetirse; no se duplican trials confirmados ni ciclos.
-Las exportaciones de archivos no son una transacción junto con SQLite; si el proceso
-muere después del commit pero antes del reporte, puede requerirse regenerar el reporte.
-Las pruebas simulan muerte de procesos, no un corte físico de energía de Windows.
+## Próximo trabajo
+- Deduplicar datasets por contenido y medir almacenamiento/rendimiento de campañas.
+- Migraciones completas del bootstrap legacy y recuperación fina de reportes.
+- Aislar contexto por proceso/hilo; permisos de holdout explícitos independientes
+  de etiquetas de etapa; firma/autenticidad de bundles si se distribuyen.
+- Verificar CI remota Windows/Linux; no confundir configuración con jobs aprobados.
+- Protocolo estadístico prerregistrado y diseño de fórmulas seguras ya documentado.
 
-## Próximos objetivos (NO implementados)
-Manifiestos reproducibles, reproducción offline, ledger completo de todos los backtests,
-checkpoint fino de inspección y regeneración automática de reportes pendientes.
-Mantener el diseño de fórmulas en DISENO_FORMULAS_SEGURAS.md como propuesta, no ejecución.
-CI Windows/Linux está configurada; comprobar los jobs remotos antes de afirmar que pasan.
-
-## Comandos
 ```powershell
 cd D:\tradingBot
 & D:\Git\cmd\git.exe status --short --branch
 & D:\Git\cmd\git.exe log -5 --oneline
-.\.venv\Scripts\python.exe -m pytest -q tests/test_campaign_checkpoints.py
+.\.venv\Scripts\python.exe -m pytest -q tests/test_experiment_replay.py
 .\.venv\Scripts\python.exe -m pytest -q -ra
 ```
-No ejecutar scripts de limpieza ni migrar state.db para probar. Usar fixtures temporales.
-El PR debe permanecer en borrador y sin fusionar. El helper local ignorado
- audit/persistence_pr_local.py usa autenticación Git en memoria sin exponer credenciales.
+No ejecutar scripts de limpieza contra state.db. Usar bases temporales para pruebas.
+No exportar datos privados al repositorio. experiments/ y audit local están ignorados.
 
-Resultado final confirmado: 119 passed, 1 skipped (reportlab), 36.64 s. Ninguna prueba fallida.
+Resultado final confirmado: 128 passed, 1 skipped (reportlab), 54.88 s. Sin pruebas fallidas. Código: commit 78e287d.

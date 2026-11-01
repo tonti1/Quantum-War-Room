@@ -1,11 +1,6 @@
-# Checkpoints persistentes: alcance verificado
+# Persistencia y reproducibilidad
 
-Implementados checkpoints transaccionales de creación/asociación y confirmación de ciclos,
-cache persistente de propuestas Gemini y trials idempotentes. Véase CONTINUAR_DESDE_AQUI.md
-para pruebas, recuperación y límites. Las migraciones existentes se conservaron sin editar.
-
-No se implementaron manifiestos ni reproducción offline. Las tablas preliminares de
-manifiestos/ledger de la etapa anterior todavía no constituyen esas capacidades.
-La reanudación es explícita: no se instaló una tarea de arranque de Windows.
-Las solicitudes externas cuyo resultado se desconoce se bloquean en recuperación,
-en lugar de afirmar una garantía exactly-once que el proveedor no ofrece.
+Checkpoints de campaña y archivo inmutable de nuevos backtests integrados.
+Ver CONTINUAR_DESDE_AQUI.md para estado verificable y REPRODUCIBILIDAD.md para
+exportación, reproducción offline, informe Markdown y límites. Los experimentos
+anteriores no se modifican ni reciben manifiestos reconstruidos retroactivamente.
