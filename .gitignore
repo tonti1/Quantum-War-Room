@@ -1,40 +1,22 @@
+# Credentials (templates contain placeholders only)
 .env
+.env.*
+!.env.example
+.streamlit/secrets.toml
+*.pem
+*.key
+*.p12
+*.pfx
+
+# Runtime, editor and Python artifacts
 .venv/
 venv/
 __pycache__/
 .pytest_cache/
 .runtime/
-backups/
-audit/smoke_lab*/
-audit/quarantined_test_artifacts/
-*.pyc
-state.db*
-data/*.csv
-data/*.parquet
-reports/*.json
-reports/*.md
-logs/
-
-ui_preferences.json
-data/datasets.json
-data/*.txt
-data/*.tsv
-data/*.gz
-data/*.pdf
-# Credenciales
-.env
-.env.*
-!.env.example
-.streamlit/secrets.toml
-
-# Entorno y archivos temporales
-.venv/
-__pycache__/
-.pytest_cache/
-.runtime/
 *.pyc
 
-# Datos y resultados privados
+# Private datasets, research output, backups and SQLite sidecars
 data/
 reports/
 logs/
@@ -43,8 +25,13 @@ backup*/
 *.db
 *.db-*
 *.sqlite
+*.sqlite-*
 *.sqlite3
+*.sqlite3-*
 *.zip
-
-# Configuración privada
 ui_preferences.json
+
+# Local audit records and maintenance scripts stay on disk
+/audit/*
+!/audit/smoke_processes.py
+!/audit/environment-lock.txt
