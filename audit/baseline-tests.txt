@@ -1,0 +1,133 @@
+....................FF...s......F...............EEEEE................... [ 75%]
+....F.............F...FF                                                 [100%]
+=================================== ERRORS ====================================
+_ ERROR at setup of test_lineage_saves_real_filename_hash_dates_and_sessions __
+tests\test_v30_vault_and_timing.py:19: in local_env
+    data=tmp_path/'data';data.mkdir()
+                         ^^^^^^^^^^^^
+C:\Users\Dani\AppData\Local\Programs\Python\Python312\Lib\pathlib.py:1311: in mkdir
+    os.mkdir(self, mode)
+E   FileExistsError: [WinError 183] No se puede crear un archivo que ya existe: 'C:\\Users\\Dani\\AppData\\Local\\Temp\\pytest-of-Dani\\pytest-17\\test_lineage_saves_real_filena0\\data'
+__ ERROR at setup of test_physical_start_end_separated_from_historical_dates __
+tests\test_v30_vault_and_timing.py:19: in local_env
+    data=tmp_path/'data';data.mkdir()
+                         ^^^^^^^^^^^^
+C:\Users\Dani\AppData\Local\Programs\Python\Python312\Lib\pathlib.py:1311: in mkdir
+    os.mkdir(self, mode)
+E   FileExistsError: [WinError 183] No se puede crear un archivo que ya existe: 'C:\\Users\\Dani\\AppData\\Local\\Temp\\pytest-of-Dani\\pytest-17\\test_physical_start_end_separa0\\data'
+_ ERROR at setup of test_candidates_separate_train_from_oos_and_not_persist_as_certified _
+tests\test_v30_vault_and_timing.py:19: in local_env
+    data=tmp_path/'data';data.mkdir()
+                         ^^^^^^^^^^^^
+C:\Users\Dani\AppData\Local\Programs\Python\Python312\Lib\pathlib.py:1311: in mkdir
+    os.mkdir(self, mode)
+E   FileExistsError: [WinError 183] No se puede crear un archivo que ya existe: 'C:\\Users\\Dani\\AppData\\Local\\Temp\\pytest-of-Dani\\pytest-17\\test_candidates_separate_train0\\data'
+_ ERROR at setup of test_portfolio_rejects_incompatible_data_or_repeated_family _
+tests\test_v30_vault_and_timing.py:19: in local_env
+    data=tmp_path/'data';data.mkdir()
+                         ^^^^^^^^^^^^
+C:\Users\Dani\AppData\Local\Programs\Python\Python312\Lib\pathlib.py:1311: in mkdir
+    os.mkdir(self, mode)
+E   FileExistsError: [WinError 183] No se puede crear un archivo que ya existe: 'C:\\Users\\Dani\\AppData\\Local\\Temp\\pytest-of-Dani\\pytest-17\\test_portfolio_rejects_incompa0\\data'
+_ ERROR at setup of test_portfolio_comparison_is_only_development_and_records_both_times _
+tests\test_v30_vault_and_timing.py:19: in local_env
+    data=tmp_path/'data';data.mkdir()
+                         ^^^^^^^^^^^^
+C:\Users\Dani\AppData\Local\Programs\Python\Python312\Lib\pathlib.py:1311: in mkdir
+    os.mkdir(self, mode)
+E   FileExistsError: [WinError 183] No se puede crear un archivo que ya existe: 'C:\\Users\\Dani\\AppData\\Local\\Temp\\pytest-of-Dani\\pytest-17\\test_portfolio_comparison_is_o0\\data'
+================================== FAILURES ===================================
+__________________ test_report_three_hypotheses_and_obsidian __________________
+tests\test_v21.py:50: in test_report_three_hypotheses_and_obsidian
+    reports=tmp_path/'reports';reports.mkdir()
+                               ^^^^^^^^^^^^^^^
+C:\Users\Dani\AppData\Local\Programs\Python\Python312\Lib\pathlib.py:1311: in mkdir
+    os.mkdir(self, mode)
+E   FileExistsError: [WinError 183] No se puede crear un archivo que ya existe: 'C:\\Users\\Dani\\AppData\\Local\\Temp\\pytest-of-Dani\\pytest-17\\test_report_three_hypotheses_a0\\reports'
+_______________________ test_community_source_selection _______________________
+tests\test_v21.py:71: in test_community_source_selection
+    reports=tmp_path/'reports';reports.mkdir()
+                               ^^^^^^^^^^^^^^^
+C:\Users\Dani\AppData\Local\Programs\Python\Python312\Lib\pathlib.py:1311: in mkdir
+    os.mkdir(self, mode)
+E   FileExistsError: [WinError 183] No se puede crear un archivo que ya existe: 'C:\\Users\\Dani\\AppData\\Local\\Temp\\pytest-of-Dani\\pytest-17\\test_community_source_selectio0\\reports'
+_____________________ test_catalogue_saved_across_restart _____________________
+tests\test_v27_import_and_protocol.py:36: in test_catalogue_saved_across_restart
+    core.DATA.mkdir()
+C:\Users\Dani\AppData\Local\Programs\Python\Python312\Lib\pathlib.py:1311: in mkdir
+    os.mkdir(self, mode)
+E   FileExistsError: [WinError 183] No se puede crear un archivo que ya existe: 'C:\\Users\\Dani\\AppData\\Local\\Temp\\pytest-of-Dani\\pytest-17\\test_catalogue_saved_across_re0\\data'
+_______________ test_gemini_global_quota_14_per_rolling_minute ________________
+tests\test_v34_persistence_formula_quota.py:66: in test_gemini_global_quota_14_per_rolling_minute
+    assert now[0]-before>=60
+E   assert (1700000062.0 - 1700000031.0) >= 60
+_________ test_worker_automatically_downloads_yahoo_and_persists_csv __________
+tests\test_yahoo_auto.py:26: in test_worker_automatically_downloads_yahoo_and_persists_csv
+    report_dir.mkdir()
+C:\Users\Dani\AppData\Local\Programs\Python\Python312\Lib\pathlib.py:1311: in mkdir
+    os.mkdir(self, mode)
+E   FileExistsError: [WinError 183] No se puede crear un archivo que ya existe: 'C:\\Users\\Dani\\AppData\\Local\\Temp\\pytest-of-Dani\\pytest-17\\test_worker_automatically_down0\\reports'
+_____________ test_zero_worker_creates_reports_with_zero_metrics ______________
+tests\test_zero_v22.py:59: in test_zero_worker_creates_reports_with_zero_metrics
+    reports=tmp_path/'reports';reports.mkdir()
+                               ^^^^^^^^^^^^^^^
+C:\Users\Dani\AppData\Local\Programs\Python\Python312\Lib\pathlib.py:1311: in mkdir
+    os.mkdir(self, mode)
+E   FileExistsError: [WinError 183] No se puede crear un archivo que ya existe: 'C:\\Users\\Dani\\AppData\\Local\\Temp\\pytest-of-Dani\\pytest-17\\test_zero_worker_creates_repor0\\reports'
+_______________ test_report_svg_embeds_are_written_in_obsidian ________________
+tests\test_zero_v22.py:80: in test_report_svg_embeds_are_written_in_obsidian
+    reports=tmp_path/'reports';reports.mkdir()
+                               ^^^^^^^^^^^^^^^
+C:\Users\Dani\AppData\Local\Programs\Python\Python312\Lib\pathlib.py:1311: in mkdir
+    os.mkdir(self, mode)
+E   FileExistsError: [WinError 183] No se puede crear un archivo que ya existe: 'C:\\Users\\Dani\\AppData\\Local\\Temp\\pytest-of-Dani\\pytest-17\\test_report_svg_embeds_are_wri0\\reports'
+============================== warnings summary ===============================
+tests/test_full_mission_v24.py: 8 warnings
+tests/test_loop_v23.py: 4 warnings
+tests/test_v25.py: 5 warnings
+tests/test_v26_full.py: 6 warnings
+tests/test_v27_import_and_protocol.py: 3 warnings
+tests/test_v28_memory_ui_planning.py: 5 warnings
+tests/test_v29_diagnostics_selection.py: 7 warnings
+tests/test_v31_rejection_gates.py: 13 warnings
+tests/test_v32_multiregime_hypotheses_risk.py: 4 warnings
+tests/test_v34_persistence_formula_quota.py: 1 warning
+tests/test_walkforward_v26.py: 4 warnings
+  D:\tradingBot\temporal_split.py:13: DeprecationWarning: The 'generic' unit for NumPy timedelta is deprecated, and will raise an error in the future. This includes implicit conversion of bare integers (e.g. `+ 1`). Please use a specific unit instead.
+    return np.asarray((index.tz_convert('America/New_York')+pd.Timedelta(hours=6)).date)
+
+tests/test_v28_memory_ui_planning.py: 158 warnings
+  D:\tradingBot\tests\test_v28_memory_ui_planning.py:11: DeprecationWarning: The 'generic' unit for NumPy timedelta is deprecated, and will raise an error in the future. This includes implicit conversion of bare integers (e.g. `+ 1`). Please use a specific unit instead.
+    idx=pd.DatetimeIndex([d for day in days for d in [day+pd.Timedelta(hours=14),day+pd.Timedelta(hours=15)]]).tz_localize('UTC')
+
+tests/test_v28_memory_ui_planning.py: 1080 warnings
+  D:\tradingBot\tests\test_v28_memory_ui_planning.py:34: DeprecationWarning: The 'generic' unit for NumPy timedelta is deprecated, and will raise an error in the future. This includes implicit conversion of bare integers (e.g. `+ 1`). Please use a specific unit instead.
+    idx=pd.DatetimeIndex([d for day in days for d in [day+pd.Timedelta(hours=14),day+pd.Timedelta(hours=15)]]).tz_localize('UTC')
+
+tests/test_v32_multiregime_hypotheses_risk.py::test_new_hypotheses_are_validated_and_causal[trend-ema_pullback]
+tests/test_v32_multiregime_hypotheses_risk.py::test_new_hypotheses_are_validated_and_causal[trend-volatility_expansion]
+tests/test_v32_multiregime_hypotheses_risk.py::test_new_hypotheses_are_validated_and_causal[reversion-bollinger]
+tests/test_v32_multiregime_hypotheses_risk.py::test_new_hypotheses_are_validated_and_causal[reversion-session_mean]
+tests/test_v32_multiregime_hypotheses_risk.py::test_new_hypotheses_are_validated_and_causal[breakout-volatility_breakout]
+  D:\tradingBot\tests\test_v32_multiregime_hypotheses_risk.py:51: DeprecationWarning: The 'generic' unit for NumPy timedelta is deprecated, and will raise an error in the future. This includes implicit conversion of bare integers (e.g. `+ 1`). Please use a specific unit instead.
+    g=pd.concat([f,data(3).set_axis(data(3).index+pd.Timedelta(days=500))]).sort_index()
+
+tests/test_v34_persistence_formula_quota.py: 503 warnings
+  D:\tradingBot\tests\test_v34_persistence_formula_quota.py:13: DeprecationWarning: The 'generic' unit for NumPy timedelta is deprecated, and will raise an error in the future. This includes implicit conversion of bare integers (e.g. `+ 1`). Please use a specific unit instead.
+    index.extend(pd.date_range(date+pd.Timedelta(hours=14),periods=15,freq='5min',tz='UTC'))
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ===========================
+FAILED tests/test_v21.py::test_report_three_hypotheses_and_obsidian - FileExi...
+FAILED tests/test_v21.py::test_community_source_selection - FileExistsError: ...
+FAILED tests/test_v27_import_and_protocol.py::test_catalogue_saved_across_restart
+FAILED tests/test_v34_persistence_formula_quota.py::test_gemini_global_quota_14_per_rolling_minute
+FAILED tests/test_yahoo_auto.py::test_worker_automatically_downloads_yahoo_and_persists_csv
+FAILED tests/test_zero_v22.py::test_zero_worker_creates_reports_with_zero_metrics
+FAILED tests/test_zero_v22.py::test_report_svg_embeds_are_written_in_obsidian
+ERROR tests/test_v30_vault_and_timing.py::test_lineage_saves_real_filename_hash_dates_and_sessions
+ERROR tests/test_v30_vault_and_timing.py::test_physical_start_end_separated_from_historical_dates
+ERROR tests/test_v30_vault_and_timing.py::test_candidates_separate_train_from_oos_and_not_persist_as_certified
+ERROR tests/test_v30_vault_and_timing.py::test_portfolio_rejects_incompatible_data_or_repeated_family
+ERROR tests/test_v30_vault_and_timing.py::test_portfolio_comparison_is_only_development_and_records_both_times
+7 failed, 83 passed, 1 skipped, 1806 warnings, 5 errors in 50.97s

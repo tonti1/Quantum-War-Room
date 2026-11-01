@@ -1,0 +1,50 @@
+.env
+.venv/
+venv/
+__pycache__/
+.pytest_cache/
+.runtime/
+backups/
+audit/smoke_lab*/
+audit/quarantined_test_artifacts/
+*.pyc
+state.db*
+data/*.csv
+data/*.parquet
+reports/*.json
+reports/*.md
+logs/
+
+ui_preferences.json
+data/datasets.json
+data/*.txt
+data/*.tsv
+data/*.gz
+data/*.pdf
+# Credenciales
+.env
+.env.*
+!.env.example
+.streamlit/secrets.toml
+
+# Entorno y archivos temporales
+.venv/
+__pycache__/
+.pytest_cache/
+.runtime/
+*.pyc
+
+# Datos y resultados privados
+data/
+reports/
+logs/
+backups/
+backup*/
+*.db
+*.db-*
+*.sqlite
+*.sqlite3
+*.zip
+
+# Configuración privada
+ui_preferences.json

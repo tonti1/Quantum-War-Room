@@ -1,0 +1,40 @@
+FFFFF                                                                    [100%]
+================================== FAILURES ===================================
+__________________ test_connections_close_after_transaction ___________________
+tests\test_audit_regressions.py:14: in test_connections_close_after_transaction
+    with pytest.raises(sqlite3.ProgrammingError):
+E   Failed: DID NOT RAISE ProgrammingError
+________________________ test_nonfinite_ohlc_rejected _________________________
+tests\test_audit_regressions.py:21: in test_nonfinite_ohlc_rejected
+    with pytest.raises(ValueError):
+E   Failed: DID NOT RAISE ValueError
+_______________ test_completed_cycle_survives_inspection_crash ________________
+tests\test_audit_regressions.py:40: in test_completed_cycle_survives_inspection_crash
+    campaign.run(cid)
+autonomous_campaign.py:433: in run
+    run_job(job_id)
+tests\test_audit_regressions.py:35: in <lambda>
+    monkeypatch.setattr(worker, 'run', lambda _: pytest.fail('Completed job must not rerun'))
+                                                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   Failed: Completed job must not rerun
+________________ test_worker_restores_context_and_marks_error _________________
+tests\test_audit_regressions.py:57: in test_worker_restores_context_and_marks_error
+    assert os.environ['QWR_ACTIVE_JOB_ID'] == 'outer'
+E   AssertionError: assert '173acbadb075' == 'outer'
+E     
+E     - outer
+E     + 173acbadb075
+_______________________ test_campaign_replay_is_not_oos _______________________
+tests\test_audit_regressions.py:69: in test_campaign_replay_is_not_oos
+    assert result['status'] == 'REPLAY_TRAIN_FAVORABLE'
+E   AssertionError: assert 'WFA_PRELIMINAR_FAVORABLE' == 'REPLAY_TRAIN_FAVORABLE'
+E     
+E     - REPLAY_TRAIN_FAVORABLE
+E     + WFA_PRELIMINAR_FAVORABLE
+=========================== short test summary info ===========================
+FAILED tests\test_audit_regressions.py::test_connections_close_after_transaction
+FAILED tests\test_audit_regressions.py::test_nonfinite_ohlc_rejected - Failed...
+FAILED tests\test_audit_regressions.py::test_completed_cycle_survives_inspection_crash
+FAILED tests\test_audit_regressions.py::test_worker_restores_context_and_marks_error
+FAILED tests\test_audit_regressions.py::test_campaign_replay_is_not_oos - Ass...
+5 failed in 2.23s

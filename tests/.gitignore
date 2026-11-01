@@ -1,0 +1,12 @@
+.env
+.venv/
+venv/
+__pycache__/
+.pytest_cache/
+*.pyc
+state.db*
+data/*.csv
+data/*.parquet
+reports/*.json
+reports/*.md
+logs/
