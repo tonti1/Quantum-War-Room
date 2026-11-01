@@ -112,6 +112,9 @@ def connect():
 
 
 def initialize():
+    from schema_migrations import migrate
+    with connect() as migration_connection:
+        migrate(migration_connection)
     with connect() as c:
         c.executescript('''
         CREATE TABLE IF NOT EXISTS jobs (
