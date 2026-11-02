@@ -8,6 +8,10 @@ class InvalidProposal(ValueError):
     """A response was received, but failed the audited proposal schema."""
 
 
+class ProposalNotSent(InterruptedError):
+    """Cancellation inside the local quota wait, before provider dispatch."""
+
+
 def claim_recovery(cid,job_id,limit=2):
     """Persistent retry budget, never reset by process restarts."""
     operation='recovery:'+job_id
@@ -66,7 +70,7 @@ def durable_proposal(job_id, attempt, callback):
                 db.execute('UPDATE durable_checkpoints SET result_json=? WHERE scope=? AND operation=?',
                            (json.dumps({'state':'rejected','reason':str(exc)[:1200]}),job_id,operation))
         # Only an explicit provider rejection is safe to retry automatically.
-        if '429' in str(exc):
+        elif isinstance(exc,ProposalNotSent) or '429' in str(exc):
             with connect() as db:
                 db.execute('UPDATE durable_checkpoints SET result_json=? WHERE scope=? AND operation=?',
                            (json.dumps({'state':'retryable'}),job_id,operation))

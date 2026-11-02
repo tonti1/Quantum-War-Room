@@ -106,11 +106,15 @@ def _gemini_propose(model, past, request_budget, market_context=None, paper_cont
         if job_for_quota!='manual':
             update_job(job_for_quota,stage='Esperando cuota Gemini')
             event(job_for_quota,'Director',f'Cuota Gemini protegida: espera programada de {int(seconds)} segundos (máx. 14 solicitudes por 60s / límite diario local).')
-    reserve(job_for_quota,model,daily_limit=local_daily,
-            cancelled=lambda:bool(job_for_quota!='manual' and (
-                (get_job(job_for_quota) or {}).get('stop_requested') or
-                time.monotonic()>=float(os.environ.get('QWR_JOB_DEADLINE','inf')))),
-            on_wait=quota_wait)
+    try:
+        reserve(job_for_quota,model,daily_limit=local_daily,
+                cancelled=lambda:bool(job_for_quota!='manual' and (
+                    (get_job(job_for_quota) or {}).get('stop_requested') or
+                    time.monotonic()>=float(os.environ.get('QWR_JOB_DEADLINE','inf')))),
+                on_wait=quota_wait)
+    except InterruptedError as exc:
+        from campaign_checkpoints import ProposalNotSent
+        raise ProposalNotSent(str(exc)) from exc
     # Count dispatched attempts, not proposals cancelled while waiting for quota.
     if job_for_quota != 'manual':
         from core import connect
@@ -687,6 +691,7 @@ def _run(job_id):
     returns=dev['Close'].pct_change().dropna()
     range_pct=((dev['High']-dev['Low'])/dev['Close']).dropna()
     market_context={
+        'dsl_v4':bool(cfg.get('mathematical_discovery_v4',False)),
         'source':Path(get_job(job_id)['data_path']).name,
         'funding_profile':cfg.get('funding_profile','flex'),
         'funding_objective': ('Supervivencia y criterios parciales de Zero, sin evaluación' if cfg.get('funding_profile','flex')=='zero' else 'Fase 1 de 2 Step Standard (fase 2 no implementada)' if cfg.get('funding_profile')=='standard' else 'Evaluación de 1 Step Flex'),
