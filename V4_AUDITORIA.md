@@ -67,6 +67,8 @@ inyectan bloqueo SQLite, integridad, resultado desconocido, corte de proceso y r
 Demo: dos hipótesis, COMPLETADO, cero solicitudes. Bundle nuevo reproducido offline:
 operaciones, PnL, drawdown, PF y resultado completo idénticos.
 Logs, bundles y bases de prueba quedan en audit/, fuera de Git.
+Conservación: SHA-256 de 368 archivos originales (base real, data/ y reports/)
+sin diferencias. Publicación: PR #3 en borrador, sin fusionar.
 
 ## Límites y próximos pasos
 

@@ -37,3 +37,10 @@ git log -5 --oneline
 .\.venv\Scripts\python.exe discovery_v4.py --demo audit/demo-nueva
 ```
 No publicar audit/, bundles, SQLite ni históricos. No ejecutar limpieza.
+
+## Publicación
+PR #3 en borrador: https://github.com/tonti1/Quantum-War-Room/pull/3
+Commits funcionales: 9cb6dbd y 9bec027, subidos a origin. Sin fusionar.
+Comparación SHA-256 de 368 archivos originales: ninguno modificado (incluye
+state.db, data/ y reports/). Índice revisado: 116 archivos, sin incidencias.
+CI del PR #3 iniciada; comprobar su estado remoto antes de aprobar.
