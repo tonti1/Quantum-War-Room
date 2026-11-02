@@ -472,6 +472,15 @@ def _run(cid):
                 try:
                     run_job(job_id)
                 except Exception as exc:
+                    # Only a known local lock failure is automatically recoverable.
+                    # Unknown network outcomes and integrity errors remain fail-closed.
+                    if isinstance(exc,sqlite3.OperationalError) and any(
+                            text in str(exc).lower() for text in ('database is locked','database is busy')):
+                        from campaign_checkpoints import claim_recovery
+                        if claim_recovery(cid,job_id,limit=2):
+                            tell(cid,'RECUPERACION','Bloqueo SQLite: checkpoint conservado; reintento acotado de la misma misión.')
+                            time.sleep(1)
+                            continue
                     change(cid,status='PAUSADA',error=f'Misión {job_id}: {exc}'[:1000])
                     tell(cid,'ERROR',f'Misión {job_id}: {exc}')
                     return
@@ -499,17 +508,10 @@ def _run(cid):
             tell(cid,'CHECKPOINT',f'Ciclo {int(current["cycles"])+1} guardado; candidatas evaluadas {registered}.')
             selected=preselected_candidates(cid)
             if all(f in selected for f in FAMILIES):
-                change(cid,status='EVALUANDO_CARTERA',phase='Comparando cartera')
-                portfolio=portfolio_assessment(cid,dev,selected,cfg)
-                if portfolio is None:
-                    roster=json.dumps([selected[f]['candidate_key'] for f in FAMILIES])
-                    old=next((p for p in portfolios(cid) if p['candidate_ids_json']==roster),None)
-                    if old and old['outcome']=='CARTERA_EXPLORATORIA_COMPATIBLE':
-                        portfolio=json.loads(old['metrics_json'])
-                if portfolio and portfolio.get('passed') and holdout_result(cid) is None:
-                    # Primera terna con cartera compatible en TRAIN. Validez final única.
-                    final_holdout_once(cid,frame.iloc[pivot:],selected,cfg)
-                change(cid,status='INVESTIGANDO',phase='Buscando alternativas')
+                # These are TRAIN replays, not three independent OOS approvals.
+                # Discovery must not consume the final holdout or select a portfolio.
+                tell(cid,'VALIDACION_PENDIENTE',
+                     'Tres candidatas TRAIN: falta evidencia independiente. No se combina cartera ni se abre holdout durante descubrimiento.')
             # Commit only AFTER all scientific outputs have been persisted.
             # A crash before this transaction resumes the same completed mission.
             from campaign_checkpoints import finish_cycle

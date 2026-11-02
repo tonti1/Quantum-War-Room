@@ -31,7 +31,8 @@ from hypothesis_library import explain, safe_memory_summary
 from research_registry import (write_data_snapshot, get_data_snapshot, upsert_candidate,
                                attach_oos_evidence, tracked_phase, export_test_timeline)
 
-load_dotenv(BASE / '.env')
+if os.environ.get('QWR_OFFLINE')!='1':
+    load_dotenv(BASE / '.env')
 
 PROMPT = """Actúas como un comité de investigación cuantitativa. Tu misión es formular DOS hipótesis A/B y adaptar UNA hipótesis C de una referencia académica.
 Sin inventar resultados ni atribuir al paper una estrategia probada en NQ. NO ejecutes código.
@@ -96,17 +97,24 @@ def _gemini_propose(model, past, request_budget, market_context=None, paper_cont
            '\nRECHAZOS DE PROPUESTAS PREVIAS (SOLO DESARROLLO): '+json.dumps(failure_ledger(past),ensure_ascii=False)[:3500]+
            '\nMEMORIA ESTRUCTURADA SOLO TRAIN: '+json.dumps(safe_memory_summary(past),ensure_ascii=False)[:3500])
     from gemini_quota import reserve, note_rate_limit
+    if (market_context or {}).get('dsl_v4'):
+        from math_dsl import PROMPT as DSL_PROMPT
+        msg+='\n'+DSL_PROMPT
     job_for_quota=os.environ.get('QWR_ACTIVE_JOB_ID','manual')
     local_daily=min(450,max(1,int(os.environ.get('QWR_GEMINI_DAILY_LIMIT','450'))))
     def quota_wait(seconds):
         if job_for_quota!='manual':
             update_job(job_for_quota,stage='Esperando cuota Gemini')
             event(job_for_quota,'Director',f'Cuota Gemini protegida: espera programada de {int(seconds)} segundos (máx. 14 solicitudes por 60s / límite diario local).')
-    reserve(job_for_quota,model,daily_limit=local_daily,
-            cancelled=lambda:bool(job_for_quota!='manual' and (
-                (get_job(job_for_quota) or {}).get('stop_requested') or
-                time.monotonic()>=float(os.environ.get('QWR_JOB_DEADLINE','inf')))),
-            on_wait=quota_wait)
+    try:
+        reserve(job_for_quota,model,daily_limit=local_daily,
+                cancelled=lambda:bool(job_for_quota!='manual' and (
+                    (get_job(job_for_quota) or {}).get('stop_requested') or
+                    time.monotonic()>=float(os.environ.get('QWR_JOB_DEADLINE','inf')))),
+                on_wait=quota_wait)
+    except InterruptedError as exc:
+        from campaign_checkpoints import ProposalNotSent
+        raise ProposalNotSent(str(exc)) from exc
     # Count dispatched attempts, not proposals cancelled while waiting for quota.
     if job_for_quota != 'manual':
         from core import connect
@@ -127,10 +135,13 @@ def _gemini_propose(model, past, request_budget, market_context=None, paper_cont
         from research_memory import record_gemini_exchange
         record_gemini_exchange(os.environ['QWR_ACTIVE_JOB_ID'],model,msg,response_text,
                                attempt=os.environ.get('QWR_CURRENT_ATTEMPT'))
-    if not response_text:
-        raise ValueError('Gemini devolvió una respuesta vacía.')
-    payload=json.loads(response_text)
-    validated=validate_specs(payload)
+    from campaign_checkpoints import InvalidProposal
+    try:
+        if not response_text:raise ValueError('Gemini devolvió una respuesta vacía.')
+        payload=json.loads(response_text)
+        validated=validate_specs(payload)
+    except (ValueError,TypeError,KeyError) as exc:
+        raise InvalidProposal(str(exc)) from exc
     raw_notes=payload.get('research_notes',{})
     if isinstance(raw_notes,dict):
         validated['_research_notes']={}
@@ -680,6 +691,7 @@ def _run(job_id):
     returns=dev['Close'].pct_change().dropna()
     range_pct=((dev['High']-dev['Low'])/dev['Close']).dropna()
     market_context={
+        'dsl_v4':bool(cfg.get('mathematical_discovery_v4',False)),
         'source':Path(get_job(job_id)['data_path']).name,
         'funding_profile':cfg.get('funding_profile','flex'),
         'funding_objective': ('Supervivencia y criterios parciales de Zero, sin evaluación' if cfg.get('funding_profile','flex')=='zero' else 'Fase 1 de 2 Step Standard (fase 2 no implementada)' if cfg.get('funding_profile')=='standard' else 'Evaluación de 1 Step Flex'),
@@ -701,7 +713,11 @@ def _run(job_id):
     shared_memory=memory_brief(job_id)
     event(job_id,'Director',f'Memoria compartida: {len(shared_memory)} misiones previas resumidas para la hipótesis Gemini; no se alimenta el holdout.')
     last_gemini_at=None
-    for attempt in range(len(existing)+1,attempts+1):
+    for attempt in range(1,attempts+1):
+        from campaign_checkpoints import proposal_state, InvalidProposal
+        prior=proposal_state(job_id,attempt)
+        if any(t['attempt']==attempt for t in existing) or (prior and prior['state']=='rejected'):
+            continue
         elapsed_minutes=(time.monotonic()-run_started)/60
         if elapsed_minutes >= float(cfg.get('max_runtime_minutes',120)):
             update_job(job_id,status='PAUSADO',stage='Límite de tiempo de investigación')
@@ -762,6 +778,10 @@ def _run(job_id):
                     specs=gemini_propose(model,existing,int(cfg['max_requests'])-used_requests+1,market_context,paper,shared_memory)
             except Exception as exc:
                 if interrupted(job_id):return
+                if isinstance(exc,InvalidProposal):
+                    event(job_id,'Auditor lógico',f'PROPUESTA RECHAZADA: {exc}','warning')
+                    update_job(job_id,attempts=attempt)
+                    continue
                 msg=str(exc)
                 quota=any(x in msg.lower() for x in ('429','resource_exhausted','quota','rate limit'))
                 update_job(job_id,status='PAUSADO' if quota else 'ERROR',
@@ -800,6 +820,8 @@ def _run(job_id):
             event(job_id,'Investigador simbólico','Nueva combinación de indicadores causales mediante DSL de fórmulas acotadas; sin ejecutar código Gemini.')
         for name in ('Estratega Tendencial','Estratega Reversión','Investigador SSRN'):
             event(job_id,name,f'Parámetros del intento {attempt} compartidos en la memoria de misión.')
+        academic_protocol(specs,paper,specs.get('_paper_protocol',{}))
+        event(job_id,'Auditor lógico','ACEPTADA: familias y fórmulas verificadas con el esquema del motor; no implica evidencia estadística.')
         progress(job_id,attempt,attempts,.30,'Auditoría y backtest','Auditor lógico',
                  'Señales auditadas V3.2: EMA/pullback/volatilidad, RSI/zscore/bandas/media sesión, ORB/rolling/compresión; Python seguro.')
         # Primero se prueban las familias SOLAS en una cuenta ficticia; los descartes

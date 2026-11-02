@@ -12,6 +12,9 @@ FEATURES=('momentum','ema_spread','range_break','zscore','vol_ratio')
 
 
 def validate_formula(formula):
+    if isinstance(formula,dict) and formula.get('version')==4:
+        from math_dsl import validate
+        return validate(formula)
     if not isinstance(formula,dict):raise ValueError('formula debe ser diccionario')
     features=formula.get('features');weights=formula.get('weights')
     if not isinstance(features,list) or len(features) not in (2,3) or len(set(features))!=len(features):
@@ -44,6 +47,9 @@ def signal(frame,formula):
     """Señal al CIERRE de la barra; motor existente ejecuta en apertura siguiente.
     Los factores emplean información de barras previas (shift) o cierre actual conocido.
     """
+    if isinstance(formula,dict) and formula.get('version')==4:
+        from math_dsl import signal as ast_signal
+        return ast_signal(frame,formula)
     f=validate_formula(formula)
     close=frame['Close'].astype(float)
     n=f['window']
