@@ -14,9 +14,9 @@ Conservado import get_job local de campaign_page.py. Primer hito: 9cb6dbd;
 consultar git log para commits posteriores. Informe: V4_AUDITORIA.md.
 
 ## Evidencia
-153 passed, 1 skipped (reportlab ausente), 59.68 s. Sin fallos.
-audit/v4-repair-release.txt; demo audit/v4-repair-demo, dos hipótesis y cero API.
-audit/v4-repair-replay.json: cinco comprobaciones exactas aprobadas.
+154 passed, 1 skipped (reportlab ausente), 77.43 s. Sin fallos.
+audit/v4-repair-release-final.txt; demo audit/v4-final-demo, dos hipótesis y cero API.
+audit/v4-final-replay.json: cinco comprobaciones exactas aprobadas.
 Tres ciclos con worker real, SDK simulado, rechazo, 429 y reinicio sin reenvíos.
 No se reanudó la campaña real ni se alteró su configuración.
 

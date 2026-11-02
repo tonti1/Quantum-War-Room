@@ -108,6 +108,7 @@ def run(job_id,generator=None):
             os.environ['QWR_BACKTEST_STAGE']='V4 TRAIN discovery'
             family=FAMILIES[(attempt-1)%len(FAMILIES)]
             specs=None
+            proposal_audited=False
             try:
                 if generator is None:
                     remaining=int(cfg.get('max_requests',1))-core.get_job(job_id)['requests']
@@ -121,6 +122,7 @@ def run(job_id,generator=None):
                 hypothesis=specs.get('_research_notes',{}).get(family,{})
                 specs=validate_specs(specs)
                 formula=validate(specs[family]['formula'])
+                proposal_audited=True
                 key=hashlib.sha256((fingerprint+family+identity(formula)+json.dumps(specs[family],sort_keys=True)).encode()).hexdigest()
                 prior=memory('v4-science',key)
                 if prior:
@@ -131,6 +133,11 @@ def run(job_id,generator=None):
                     remember('v4-science',key,result)
                 upsert_candidate(job_id,attempt,family,result['specs'][family],result,cfg,'V4 TRAIN mathematical discovery')
             except (ValueError,KeyError,TypeError) as exc:
+                if proposal_audited:
+                    # A validated proposal must not hide archive/engine failures
+                    # as an ordinary scientific rejection.
+                    core.update_job(job_id,status='PAUSADO',stage='V4 technical integrity review',error=str(exc)[:1000])
+                    return feedback
                 result={'family':family,'proposal':specs,'approved_train':False,'reasons':[str(exc)],'scope':'TRAIN_ONLY_NOT_OOS'}
             except Exception as exc:
                 core.update_job(job_id,status='PAUSADO',error=str(exc)[:1000]);return feedback

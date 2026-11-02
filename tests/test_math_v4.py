@@ -128,3 +128,14 @@ def test_failures_inform_next_hypothesis_and_no_holdout(tmp_path):
     assert manifests
     assert all(pd.Timestamp(m['window']['end'])<data.index[pivot] for m in manifests)
     assert all(not m['protected_holdout'] for m in manifests)
+
+
+def test_v4_engine_integrity_error_is_not_scientific_rejection(tmp_path,monkeypatch):
+    import discovery_v4
+    source=tmp_path/'data.csv';frame().to_csv(source,index_label='datetime')
+    job=core.new_job(source,{**core.DEFAULTS,'max_attempts':2,'max_requests':0},'mock')
+    def corrupt(*a,**kw):raise ValueError('Archive integrity mismatch')
+    monkeypatch.setattr(discovery_v4,'optimize',corrupt)
+    assert run(job,demo_specs)==[]
+    assert core.get_job(job)['status']=='PAUSADO'
+    assert discovery_v4.memory('v4:'+job,'1') is None

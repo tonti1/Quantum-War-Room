@@ -59,8 +59,8 @@ Presupuesto de 1..20 hipótesis y tiempo limitado.
 
 La carpeta demo debe ser nueva: semilla 42, datos sintéticos, SQLite separado,
 cero solicitudes Gemini y sin cargar `.env`. Tests aislados de bases y credenciales.
-**153 passed, 1 skipped, 59.68 s**. Omitido render PDF por `reportlab.pdfgen`
-ausente. Avisos de deprecación NumPy/Pandas. Log: `audit/v4-repair-release.txt`.
+**154 passed, 1 skipped, 77.43 s**. Omitido render PDF por `reportlab.pdfgen`
+ausente. Avisos de deprecación NumPy/Pandas. Log: `audit/v4-repair-release-final.txt`.
 Tres ciclos con worker real y SDK simulado: propuesta inválida, 429, reintento,
 backtests y reinicio sin nuevas llamadas; nueve envíos simulados. Otras pruebas
 inyectan bloqueo SQLite, integridad, resultado desconocido, corte de proceso y rollback.
