@@ -1,55 +1,50 @@
-# Continuar Quantum War Room: integración V4
+# Continuar Quantum War Room V4.1
 
-Fecha: 2026-11-02. Rama: codex/integracion-descubridor-v4.
-Base: feat/descubrimiento-matematico-v4, commit 55f1da3, PR #3.
-PR #3 verificado: CI Windows/Linux aprobado, mergeable=true/clean, borrador.
-No se fusionó. Esta etapa requiere PR encadenado sobre la rama del #3, no main.
-No modificar datos reales, credenciales, históricos ni reportes existentes.
+Fecha: 2026-11-02. Rama: codex/v41-investigador-cuantitativo.
+PR #5 borrador: https://github.com/tonti1/Quantum-War-Room/pull/5
+Base: codex/integracion-descubridor-v4 (PR #4); dependencia transitiva PR #3.
+Los PR #3 y #4 seguían sin fusionar, con CI Windows/Linux aprobado al iniciar.
+No se fusionó ninguno. No escribir en main ni cambiar datos/credenciales reales.
 
-## Completado
-Commit funcional b430c2a. Supervisor despacha runner V4 mediante v4_pipeline.
-Selector y monitor Streamlit; estados persistentes de hipótesis, TRAIN, candidata,
-forward congelado, evidencia favorable/rechazada/insuficiente y Vault.
-Optimizador de seis variantes por hipótesis, costos normales/dobles, PF mínimo1.20.
-TRAIN y dos ventanas forward separados por sesiones y embargo; holdout final sellado.
-Memoria entre misiones solo TRAIN/rechazos. Resultados forward no vuelven al modelo.
-Exposición TRAIN previa registrada bloquea falsa etiqueta OOS sobre las mismas fechas.
-Recuperación de bloqueo SQLite y 429 acotada, checkpoints y contadores conservados.
+## Incremento implementado
+Commit funcional df0cd47: operadores econométricos causales; contrato de hipótesis
+original antes de TRAIN, criterios y parrilla prerregistrados, trazabilidad dentro
+de manifiestos offline; sensibilidad de parámetros; incertidumbre por bootstrap
+circular de bloques y corrección de multiplicidad planificada, con rechazo por
+muestra/resolución insuficiente. UI y supervisor con presupuesto científico global.
+Drawdown V4.1 inicial configurable 4%, PF >=1.20. Holdout final sellado.
+AGENTS.md actualizado; especificación y límites: V41_INVESTIGADOR.md.
 
-## Evidencia final
-168 passed, 1 skipped (reportlab ausente), 96.82 s.
-Log ignorado: audit/v4-integrated-release-verified.txt.
-14 pruebas nuevas de integración, incluidos AppTest Streamlit, dos ciclos con
-SDK simulado, bloqueo SQLite, 429, pausa/reanudación, proceso terminado entre
-backtests, preservación de manifiestos y ledger, separación temporal y memoria.
-Demo: audit/v4-integrated-final, dos hipótesis, COMPLETADO, cero API real.
-Replay offline: audit/v4-integrated-replay.json.
-Cinco comparaciones exactas aprobadas; las dos hipótesis demo se rechazaron en TRAIN.
-SHA-256 de 368 archivos originales: ninguno modificado, incluidos state.db,
-históricos y reportes. Índice revisado: 119 archivos sin incidencias.
-Informe completo: V4_INTEGRACION.md. No se ejecutó la campaña real.
+## Pruebas realmente realizadas
+181 passed, 1 skipped (reportlab ausente), 208.38 s.
+Log local ignorado: audit/v41-release.txt. Focalizadas: 27 aprobadas.
+Demo audit/v41-release-demo: 2 hipótesis, COMPLETADO, cero llamadas API,
+ambas rechazadas TRAIN. Replay audit/v41-replay.json: operaciones, PnL,
+drawdown, PF y resultado completo idénticos.
+Conservación SHA-256: 368 archivos originales sin cambios (state.db/data/reports).
+Índice revisado: 123 archivos sin incidencias. Sin campaña real ni trading.
+CI Windows/Linux del PR #5: consultar el último SHA y su evidencia en Actions
+antes de aprobar; el CI de los padres no sustituye el CI de esta rama.
 
-## Próximos objetivos
-1. Revisar nuevo PR borrador y CI Windows/Linux de su último SHA. No fusionar.
-2. Si se aprueba #3, retarget del PR encadenado a main y nueva revisión de CI.
-3. Protocolo prerregistrado y control de búsqueda múltiple antes de interpretar
-   forward como evidencia independiente; exposición externa no verificable aquí.
-4. Selección definitiva de tres candidatas y cartera: NO implementada en esta etapa.
-5. Aislamiento por proceso/CPU/memoria; ampliar búsqueda paramétrica solo con
-   pruebas de causalidad y sin abrir el holdout para desarrollo.
+## Pendiente (no declarar misión completa)
+1. Fuentes académicas: ingestión y revisión verificable de textos completos.
+   Actualmente solo se aceptan hipótesis originales sin citas; papers se rechazan.
+2. Control de búsqueda adaptativa, sensibilidad a tamaño de bloque, potencia y
+   exposición externa. El bootstrap actual es exploratorio bajo supuestos.
+3. Selección de tres lógicas independientes, dependencia de cartera y validación
+   definitiva. No confundir tres parámetros similares ni tres PF altos con ello.
+4. CPU acumulativa entre reinicios y límites duros por proceso. El límite CPU
+   actual es cooperativo por invocación (120s por defecto), no un sandbox.
+5. Ampliar optimización matemática: actualmente umbral/riesgo sobre AST propuesto,
+   sin aprender nuevos operadores ni implementar toda la econometría posible.
 
 ```powershell
 cd D:\tradingBot
 git status --short --branch
 git log -4 --oneline
 .\.venv\Scripts\python.exe -m pytest -q -ra
-.\.venv\Scripts\python.exe discovery_v4.py --demo audit/demo-integrada-nueva --pipeline
+.\.venv\Scripts\python.exe discovery_v4.py --demo audit/demo-v41-nueva --scientific
 ```
-La carpeta demo debe ser nueva. No publicar SQLite, bundles ni audit/.
-No ejecutar scripts de limpieza contra state.db.
-
-## Publicación
-PR #4 borrador: https://github.com/tonti1/Quantum-War-Room/pull/4
-Base del PR: feat/descubrimiento-matematico-v4 (PR #3 sigue sin fusionar).
-Commits de integración: b430c2a y 668eef3; consultar git log para documentación posterior.
-CI del PR #4 pendiente de resultado remoto al publicar; no asumir aprobado.
+La carpeta demo debe ser nueva. No publicar audit/, SQLite ni bundles privados.
+No ejecutar scripts de limpieza ni ampliar protocolos tras observar OOS para
+conseguir aprobación. No fusionar PR sin autorización explícita.

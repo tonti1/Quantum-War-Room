@@ -88,7 +88,14 @@ def _gemini_propose(model, past, request_budget, market_context=None, paper_cont
     paper_summary={'title':paper_context.get('title'), 'authors':paper_context.get('authors'),
                    'source':paper_context.get('url'), 'scope':paper_context.get('source_scope'),
                    'text_excerpt':paper_context.get('text','')[:13500]}
-    msg = (PROMPT+'\nDOCUMENTO ACADÉMICO, SOLO EL TEXTO DISPONIBLE; citar limitaciones: '+
+    base_prompt=PROMPT
+    if (market_context or {}).get('scientific_v41'):
+        base_prompt=('You are a quantitative researcher proposing falsifiable models of return dependence, '
+                     'conditional mean reversion, probabilistic dynamics and volatility. No chart patterns. '
+                     'Return JSON for execution slots trend/reversion/breakout; these names are adapters, '
+                     'not a restriction on mathematical_family. Use formula mode in the requested slot. '
+                     'Preserve required numeric risk fields from this execution schema: '+json.dumps(BASE_SPECS))
+    msg = (base_prompt+'\nDOCUMENTO ACADÉMICO, SOLO EL TEXTO DISPONIBLE; citar limitaciones: '+
            json.dumps(paper_summary,ensure_ascii=False)[:15000]+
            '\nDatos del mercado (solo segmento de DESARROLLO): '+
            json.dumps(market_context or {},ensure_ascii=False)[:2500] +
@@ -100,6 +107,9 @@ def _gemini_propose(model, past, request_budget, market_context=None, paper_cont
     if (market_context or {}).get('dsl_v4'):
         from math_dsl import PROMPT as DSL_PROMPT
         msg+='\n'+DSL_PROMPT
+    if (market_context or {}).get('scientific_v41'):
+        from scientific_research import PROMPT as SCIENTIFIC_PROMPT
+        msg+='\n'+SCIENTIFIC_PROMPT
     job_for_quota=os.environ.get('QWR_ACTIVE_JOB_ID','manual')
     local_daily=min(450,max(1,int(os.environ.get('QWR_GEMINI_DAILY_LIMIT','450'))))
     def quota_wait(seconds):
@@ -153,6 +163,8 @@ def _gemini_propose(model, past, request_budget, market_context=None, paper_cont
                     for k in ('mechanism','rejection')
                 }
     raw_protocol=payload.get('paper_protocol')
+    if (market_context or {}).get('scientific_v41'):
+        validated['_scientific_hypotheses']=payload.get('scientific_hypotheses',{})
     if isinstance(raw_protocol,dict):
         validated['_paper_protocol']={
             k:raw_protocol.get(k,'') for k in

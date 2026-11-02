@@ -80,7 +80,13 @@ def optimize(train,specs,family,cfg,stop=lambda:False,runner=backtest,on_variant
             if on_variant:on_variant(len(candidates))
     eligible=[r for r in candidates if r['approved_train']]
     from experiment_archive import clean
-    return clean(max(eligible or candidates,key=lambda r:r['score']))
+    chosen=copy.deepcopy(max(eligible or candidates,key=lambda r:r['score']))
+    chosen['sensitivity']={'variants':len(candidates),'passing_variants':len(eligible),
+                           'scores':[r['score'] for r in candidates]}
+    if cfg.get('scientific_v41') and len(eligible)<3:
+        chosen['approved_train']=False
+        chosen['reasons']=sorted(set(chosen['reasons']+['parameter_instability']))
+    return clean(chosen)
 
 
 def run(job_id,generator=None):
@@ -89,6 +95,10 @@ def run(job_id,generator=None):
     with exclusive_run('job',job_id),job_context(job_id):
         job=core.get_job(job_id)
         cfg=json.loads(job['config'])
+        scientific=bool(cfg.get('scientific_v41'))
+        if scientific and not cfg.get('v4_pipeline'):raise ValueError('V4.1 requires separated forward pipeline')
+        if scientific and not 0<float(cfg.get('scientific_cpu_seconds',120))<=3600:
+            raise ValueError('V4.1 CPU budget must be positive and <=3600 seconds')
         budget=int(cfg.get('max_attempts',2))
         if not 1<=budget<=20:raise ValueError('V4 requires 1..20 hypotheses')
         frame=core.load_data(job['data_path'])
@@ -125,7 +135,9 @@ def run(job_id,generator=None):
         deadline=min(time.monotonic()+min(240.,float(cfg.get('max_runtime_minutes',10)))*60,
                      float(os.environ.get('QWR_CAMPAIGN_DEADLINE','inf')))
         os.environ['QWR_JOB_DEADLINE']=str(deadline)
-        def stop():return bool(core.get_job(job_id)['stop_requested']) or time.monotonic()>=deadline
+        cpu_start=time.process_time()
+        def stop():return (bool(core.get_job(job_id)['stop_requested']) or time.monotonic()>=deadline or
+                          (scientific and time.process_time()-cpu_start>=float(cfg.get('scientific_cpu_seconds',120))))
         feedback=[]
         prior_train=training_memory(train_hash)
         if job['status']=='CANCELADO' or job['stop_requested']==2:return feedback
@@ -143,7 +155,9 @@ def run(job_id,generator=None):
             family=FAMILIES[(int(cfg.get('campaign_iteration',0))*budget+attempt-1)%len(FAMILIES)]
             specs=None
             proposal_audited=False
+            contract=None
             try:
+                if scientific and int(cfg.get('campaign_iteration',0))*budget+attempt>int(cfg.get('scientific_max_hypotheses',20)):break
                 if generator is None:
                     remaining=int(cfg.get('max_requests',1))-core.get_job(job_id)['requests']
                     from campaign_checkpoints import proposal_state
@@ -154,7 +168,7 @@ def run(job_id,generator=None):
                     def propose():
                         available=int(cfg.get('max_requests',1))-core.get_job(job_id)['requests']
                         return worker.gemini_propose(job['model'],[],max(1,available),
-                            {'dsl_v4':True,'family':family,'scope':'TRAIN_ONLY'},shared_memory=(prior_train+feedback)[-4:])
+                            {'dsl_v4':True,'scientific_v41':scientific,'family':family,'scope':'TRAIN_ONLY'},shared_memory=(prior_train+feedback)[-4:])
                     try:specs=propose()
                     except Exception:
                         from campaign_checkpoints import claim_recovery
@@ -166,8 +180,13 @@ def run(job_id,generator=None):
                     from campaign_checkpoints import durable_proposal
                     specs=durable_proposal(job_id,attempt,lambda:generator(attempt,family,(prior_train+feedback)[-4:]))
                 hypothesis=specs.get('_research_notes',{}).get(family,{})
+                scientific_hypothesis=specs.get('_scientific_hypotheses',{}).get(family)
                 specs=validate_specs(specs)
                 formula=validate(specs[family]['formula'])
+                if scientific:
+                    from scientific_research import preregister
+                    contract=preregister(job_id,attempt,scientific_hypothesis,formula,cfg,train_hash,specs[family])
+                    hypothesis=contract['hypothesis']
                 proposal_audited=True
                 if pipeline:
                     transition(job_id,attempt,'HIPOTESIS',{'formula_id':identity(formula),'family':family})
@@ -177,13 +196,19 @@ def run(job_id,generator=None):
                 if prior:
                     result={**prior,'duplicate':True}
                 else:
+                    execution_cfg={**cfg,'scientific_contract':contract} if contract else cfg
                     if pipeline:
-                        result=optimize(train,specs,family,cfg,stop,on_variant=lambda n:
+                        result=optimize(train,specs,family,execution_cfg,stop,on_variant=lambda n:
                             remember(scope,f'variant:{attempt}:{n}',{'attempt':attempt,'variant':n}))
-                    else:result=optimize(train,specs,family,cfg,stop)
+                    else:result=optimize(train,specs,family,execution_cfg,stop)
                     result.update({'family':family,'formula_id':identity(formula),'version':4,'hypothesis':hypothesis,
                                    'training_dataset_sha256':train_hash})
                     remember('v4-science',key,result)
+                result={**result,'training_cache_key':key}
+                if contract:
+                    result={**result,'scientific_contract':contract,'hypothesis':contract['hypothesis']}
+                    from scientific_research import finish
+                    finish(job_id,attempt,contract,result)
                 cid=upsert_candidate(job_id,attempt,family,result['specs'][family],result,cfg,'V4 TRAIN mathematical discovery')
                 if pipeline:
                     transition(job_id,attempt,'CANDIDATA' if result['approved_train'] else 'RECHAZADA_TRAIN',{'reasons':result['reasons']})
@@ -238,18 +263,34 @@ def demo_specs(attempt,family,feedback):
     return specs
 
 
+def scientific_demo_specs(attempt,family,feedback):
+    from scientific_research import demo_hypothesis
+    specs=copy.deepcopy(BASE_SPECS)
+    returns={'op':'return','window':1,'args':[{'op':'field','name':'Close'}]}
+    dependence={'op':'corr','window':40+attempt,'args':[returns,{'op':'lag','window':1,'args':[returns]}]}
+    expression={'op':'mul','args':[dependence,{'op':'div','args':[returns,{'op':'std','window':20,'args':[returns]}]}]}
+    specs[family].update({'mode' if family=='breakout' else 'signal_kind':'formula',
+                         'formula':{'version':4,'expression':expression,'threshold':.3}})
+    specs['_scientific_hypotheses']={family:demo_hypothesis()}
+    return specs
+
+
 if __name__=='__main__':
     import argparse
     os.environ['QWR_OFFLINE']='1'
     parser=argparse.ArgumentParser();parser.add_argument('--demo',type=Path,required=True)
     parser.add_argument('--pipeline',action='store_true')
+    parser.add_argument('--scientific',action='store_true')
     args=parser.parse_args()
     destination=args.demo.resolve();destination.mkdir(parents=True,exist_ok=False)
     core.DB=destination/'state.db';core.REPORTS=destination
-    idx=pd.date_range('2025-01-01',periods=6000 if args.pipeline else 1600,freq='15min',tz='UTC')
+    idx=pd.date_range('2025-01-01',periods=6000 if args.pipeline or args.scientific else 1600,freq='15min',tz='UTC')
     x=20000+np.cumsum(np.random.default_rng(42).normal(0,3,len(idx)))
     source=destination/'synthetic.csv'
     pd.DataFrame({'Open':x,'High':x+3,'Low':x-3,'Close':x},index=idx).to_csv(source,index_label='datetime')
-    job=core.new_job(source,{**core.DEFAULTS,'max_attempts':2,'max_requests':0,'v4_pipeline':args.pipeline},'synthetic-no-api')
-    result=run(job,demo_specs)
+    cfg={**core.DEFAULTS,'max_attempts':2,'max_requests':0,'v4_pipeline':args.pipeline or args.scientific,
+         'scientific_v41':args.scientific,'scientific_max_hypotheses':2}
+    if args.scientific:cfg['max_drawdown_strategy_pct']=4.
+    job=core.new_job(source,cfg,'synthetic-no-api')
+    result=run(job,scientific_demo_specs if args.scientific else demo_specs)
     print(json.dumps({'job_id':job,'status':core.get_job(job)['status'],'hypotheses':len(result),'requests':core.get_job(job)['requests']}))

@@ -1,0 +1,29 @@
+# Quantum War Room: instrucciones de desarrollo
+
+- Python del proyecto: `.venv/Scripts/python.exe` en Windows. Tests en Linux y
+  Windows mediante GitHub Actions. Trabajar en rama independiente; no fusionar
+  ni escribir directamente en main sin autorización explícita.
+- No operar dinero ni habilitar MT5. No leer/modificar/publicar `.env` ni claves.
+  No modificar/publicar SQLite real, históricos, memorias ni reportes previos. Pruebas con fixtures
+  aisladas, OHLC sintético y SDK Gemini simulado; nunca consumir cuota real.
+- Mantener migraciones existentes inmutables y compatibilidad con checkpoints,
+  ledger acumulativo, Strategy Vault, Streamlit y bundles de reproducción.
+- Fórmulas solo mediante AST autorizado: sin eval/exec, imports o Python generado.
+  Toda operación nueva necesita pruebas de prefijo causal, dominios inválidos y
+  ausencia de señales cuando no hay datos suficientes.
+- Optimizar únicamente TRAIN. Forward/holdout no alimentan prompts, selección
+  de variantes ni memoria TRAIN. El holdout final permanece sellado durante
+  descubrimiento; no combinar tres copias parametrizadas como estrategias distintas.
+- V4.1: contrato científico antes del primer backtest; registrar criterios,
+  hipótesis, origen, datos y fórmula. Por ahora solo `original_agent` sin citas:
+  no afirmar revisión de papers ni inventar referencias. La ingestión de fuentes
+  completas verificadas queda pendiente.
+- PF mínimo 1.20 no certifica rentabilidad. V4.1 usa drawdown inicial configurable
+  de 4%, sensibilidad, incertidumbre y multiplicidad; nunca rebajar estos controles
+  ni modificar asserts para producir aprobación. Mostrar límites de muestra y
+  resolución Monte Carlo. Las correcciones estadísticas siguen siendo exploratorias.
+- Ejecutar tests focalizados al editar, suite completa antes de publicar y verificar
+  CI del SHA enviado. No declarar arreglos sin evidencia. Actualizar documentación
+  y CONTINUAR_DESDE_AQUI.md con pruebas reales, límites y próximos comandos.
+- La demo científica es `python discovery_v4.py --demo CARPETA_NUEVA --scientific`.
+  Archivos de audit/, bundles y datos no deben entrar en commits.
