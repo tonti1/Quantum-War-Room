@@ -417,6 +417,8 @@ def _run(cid):
     state=get(cid)
     if not state:raise ValueError('Campaña inexistente')
     cfg=json.loads(state['base_config']);settings=json.loads(state['settings_json'])
+    if cfg.get('v4_pipeline'):
+        from discovery_v4 import run as run_job
     os.environ['QWR_GEMINI_DAILY_LIMIT']=str(settings['max_requests_daily'])
     deadline=time.monotonic()+int(settings['runtime_minutes'])*60
     os.environ['QWR_CAMPAIGN_DEADLINE']=str(deadline)
@@ -504,7 +506,9 @@ def _run(cid):
             dev=frame.iloc[:pivot]
             from lab_runtime import job_context
             with job_context(job_id):
-                registered=inspect_completed(cid,job_id,dev,cfg)
+                # V4 persists its own frozen-forward lifecycle and Vault evidence.
+                # The legacy replay inspector would reuse selection data as WFA.
+                registered=0 if cfg.get('v4_pipeline') else inspect_completed(cid,job_id,dev,cfg)
             tell(cid,'CHECKPOINT',f'Ciclo {int(current["cycles"])+1} guardado; candidatas evaluadas {registered}.')
             selected=preselected_candidates(cid)
             if all(f in selected for f in FAMILIES):

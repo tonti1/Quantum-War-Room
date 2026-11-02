@@ -3,6 +3,7 @@ import copy
 import hashlib
 import json
 import os
+import sqlite3
 from pathlib import Path
 import time
 import numpy as np
@@ -26,6 +27,19 @@ def remember(scope,operation,value):
                    (scope,operation,json.dumps(value,default=str),time.time()))
 
 
+def training_memory(dataset_hash):
+    """Only TRAIN records: forward/Vault outcomes never enter Gemini context."""
+    with core.connect() as db:
+        rows=db.execute("SELECT result_json FROM durable_checkpoints WHERE scope IN ('v4-science','v4-rejections') ORDER BY created DESC LIMIT 100").fetchall()
+    result=[]
+    for row in rows:
+        record=json.loads(row[0])
+        if record.get('training_dataset_sha256')==dataset_hash:
+            result.append({k:record.get(k) for k in ('formula_id','family','hypothesis','reasons','base','stress','scope')})
+            if len(result)==4:break
+    return result
+
+
 def gates(summary,cfg):
     reasons=[]
     pf=summary.get('profit_factor')
@@ -39,7 +53,7 @@ def gates(summary,cfg):
     return reasons
 
 
-def optimize(train,specs,family,cfg,stop=lambda:False,runner=backtest):
+def optimize(train,specs,family,cfg,stop=lambda:False,runner=backtest,on_variant=None):
     """Six predetermined variants; full TRAIN + two temporal TRAIN regimes."""
     original=validate(specs[family]['formula'])
     candidates=[]
@@ -63,6 +77,7 @@ def optimize(train,specs,family,cfg,stop=lambda:False,runner=backtest):
             candidates.append({'specs':candidate,'score':score,'approved_train':not reasons,
                                'reasons':sorted(set(reasons)),'base':evidence[0],'stress':evidence[1],
                                'windows':evidence,'scope':'TRAIN_ONLY_NOT_OOS'})
+            if on_variant:on_variant(len(candidates))
     eligible=[r for r in candidates if r['approved_train']]
     from experiment_archive import clean
     return clean(max(eligible or candidates,key=lambda r:r['score']))
@@ -80,20 +95,39 @@ def run(job_id,generator=None):
         if cfg.get('data_timeframe_minutes'):frame=core.resample_ohlc(frame,int(cfg['data_timeframe_minutes']))
         pivot,meta=split_by_sessions(frame)
         train=frame.iloc[:pivot].copy()
+        pipeline=bool(cfg.get('v4_pipeline'))
+        windows=[]
+        if pipeline:
+            from v4_lifecycle import partition,transition,validate_forward
+            train,windows,pivot,meta=partition(frame)
+            meta={**meta,'v4_train_end':str(train.index[-1]),
+                  'v4_forward_windows':[{'start':str(w.index[0]) if len(w) else None,
+                                         'end':str(w.index[-1]) if len(w) else None} for w in windows]}
         if len(train)<500:raise ValueError('At least 500 TRAIN bars required')
-        fingerprint=hashlib.sha256(pd.util.hash_pandas_object(train,index=True).values.tobytes()).hexdigest()
+        train_hash=hashlib.sha256(pd.util.hash_pandas_object(train,index=True).values.tobytes()).hexdigest()
+        fingerprint=train_hash
+        if pipeline:
+            # Integrity only: never expose forward prices/results to optimization.
+            fingerprint+=hashlib.sha256(pd.util.hash_pandas_object(frame,index=True).values.tobytes()).hexdigest()
         from experiment_archive import versions
-        fingerprint+=json.dumps(versions(),sort_keys=True)
+        code_version=json.dumps(versions(),sort_keys=True)
+        fingerprint+=code_version
+        operational={'max_attempts','max_requests','max_runtime_minutes','research_mode',
+                     'campaign_iteration','python_candidates_per_idea','campaign_defer_wfa','campaign_formula_explore'}
+        scientific_cfg={k:v for k,v in cfg.items() if k not in operational}
+        science_fingerprint=hashlib.sha256((train_hash+code_version+json.dumps(scientific_cfg,sort_keys=True)).encode()).hexdigest()
         fingerprint=hashlib.sha256((fingerprint+json.dumps(cfg,sort_keys=True)).encode()).hexdigest()
         scope='v4:'+job_id
         previous=memory(scope,'input')
         if previous and previous['hash']!=fingerprint:raise ValueError('Research input changed')
         remember(scope,'input',{'hash':fingerprint})
         write_data_snapshot(job_id,job['data_path'],frame,pivot,meta,float(frame.index.to_series().diff().dt.total_seconds().median()/60))
-        deadline=time.monotonic()+min(240.,float(cfg.get('max_runtime_minutes',10)))*60
+        deadline=min(time.monotonic()+min(240.,float(cfg.get('max_runtime_minutes',10)))*60,
+                     float(os.environ.get('QWR_CAMPAIGN_DEADLINE','inf')))
         os.environ['QWR_JOB_DEADLINE']=str(deadline)
         def stop():return bool(core.get_job(job_id)['stop_requested']) or time.monotonic()>=deadline
         feedback=[]
+        prior_train=training_memory(train_hash)
         if job['status']=='CANCELADO' or job['stop_requested']==2:return feedback
         if job['status']=='PAUSADO' and job['stop_requested']==1:
             core.update_job(job_id,stop_requested=0)
@@ -106,7 +140,7 @@ def run(job_id,generator=None):
             if saved:feedback.append(saved);continue
             os.environ['QWR_CURRENT_ATTEMPT']=str(attempt)
             os.environ['QWR_BACKTEST_STAGE']='V4 TRAIN discovery'
-            family=FAMILIES[(attempt-1)%len(FAMILIES)]
+            family=FAMILIES[(int(cfg.get('campaign_iteration',0))*budget+attempt-1)%len(FAMILIES)]
             specs=None
             proposal_audited=False
             try:
@@ -114,24 +148,46 @@ def run(job_id,generator=None):
                     remaining=int(cfg.get('max_requests',1))-core.get_job(job_id)['requests']
                     from campaign_checkpoints import proposal_state
                     cached=proposal_state(job_id,attempt)
-                    if remaining<=0 and not (cached and cached['state']=='completed'):
+                    if remaining<=0 and not (cached and cached['state'] in ('completed','rejected')):
+                        if feedback:break  # Local budget ends this batch, not the campaign.
                         core.update_job(job_id,status='PAUSADO',stage='V4 API budget exhausted');return feedback
-                    specs=worker.gemini_propose(job['model'],[],max(1,remaining),
-                        {'dsl_v4':True,'family':family,'scope':'TRAIN_ONLY'},shared_memory=feedback[-4:])
-                else:specs=generator(attempt,family,feedback[-4:])
+                    def propose():
+                        available=int(cfg.get('max_requests',1))-core.get_job(job_id)['requests']
+                        return worker.gemini_propose(job['model'],[],max(1,available),
+                            {'dsl_v4':True,'family':family,'scope':'TRAIN_ONLY'},shared_memory=(prior_train+feedback)[-4:])
+                    try:specs=propose()
+                    except Exception:
+                        from campaign_checkpoints import claim_recovery
+                        cached=proposal_state(job_id,attempt)
+                        available=int(cfg.get('max_requests',1))-core.get_job(job_id)['requests']
+                        if stop() or not cached or cached['state']!='retryable' or available<=0 or not claim_recovery('v4-quota:'+job_id,str(attempt),limit=1):raise
+                        specs=propose()
+                else:
+                    from campaign_checkpoints import durable_proposal
+                    specs=durable_proposal(job_id,attempt,lambda:generator(attempt,family,(prior_train+feedback)[-4:]))
                 hypothesis=specs.get('_research_notes',{}).get(family,{})
                 specs=validate_specs(specs)
                 formula=validate(specs[family]['formula'])
                 proposal_audited=True
-                key=hashlib.sha256((fingerprint+family+identity(formula)+json.dumps(specs[family],sort_keys=True)).encode()).hexdigest()
+                if pipeline:
+                    transition(job_id,attempt,'HIPOTESIS',{'formula_id':identity(formula),'family':family})
+                    transition(job_id,attempt,'TRAIN')
+                key=hashlib.sha256((science_fingerprint+family+identity(formula)+json.dumps(specs[family],sort_keys=True)).encode()).hexdigest()
                 prior=memory('v4-science',key)
                 if prior:
                     result={**prior,'duplicate':True}
                 else:
-                    result=optimize(train,specs,family,cfg,stop)
-                    result.update({'family':family,'formula_id':identity(formula),'version':4,'hypothesis':hypothesis})
+                    if pipeline:
+                        result=optimize(train,specs,family,cfg,stop,on_variant=lambda n:
+                            remember(scope,f'variant:{attempt}:{n}',{'attempt':attempt,'variant':n}))
+                    else:result=optimize(train,specs,family,cfg,stop)
+                    result.update({'family':family,'formula_id':identity(formula),'version':4,'hypothesis':hypothesis,
+                                   'training_dataset_sha256':train_hash})
                     remember('v4-science',key,result)
-                upsert_candidate(job_id,attempt,family,result['specs'][family],result,cfg,'V4 TRAIN mathematical discovery')
+                cid=upsert_candidate(job_id,attempt,family,result['specs'][family],result,cfg,'V4 TRAIN mathematical discovery')
+                if pipeline:
+                    transition(job_id,attempt,'CANDIDATA' if result['approved_train'] else 'RECHAZADA_TRAIN',{'reasons':result['reasons']})
+                    if not result['approved_train']:transition(job_id,attempt,'VAULT',{'candidate_id':cid,'verdict':'RECHAZADA_TRAIN'})
             except (ValueError,KeyError,TypeError) as exc:
                 if proposal_audited:
                     # A validated proposal must not hide archive/engine failures
@@ -139,14 +195,37 @@ def run(job_id,generator=None):
                     core.update_job(job_id,status='PAUSADO',stage='V4 technical integrity review',error=str(exc)[:1000])
                     return feedback
                 result={'family':family,'proposal':specs,'approved_train':False,'reasons':[str(exc)],'scope':'TRAIN_ONLY_NOT_OOS'}
+                result['training_dataset_sha256']=train_hash
+                rejection_key=hashlib.sha256((train_hash+json.dumps(specs,sort_keys=True,default=str)+str(exc)).encode()).hexdigest()
+                remember('v4-rejections',rejection_key,result)
+                if pipeline:
+                    transition(job_id,attempt,'HIPOTESIS',{'family':family})
+                    transition(job_id,attempt,'RECHAZADA_FORMULA',{'reasons':[str(exc)]})
             except Exception as exc:
-                core.update_job(job_id,status='PAUSADO',error=str(exc)[:1000]);return feedback
+                core.update_job(job_id,status='CANCELADO' if core.get_job(job_id)['stop_requested']==2 else 'PAUSADO',error=str(exc)[:1000])
+                if isinstance(exc,sqlite3.OperationalError):raise
+                return feedback
             remember(scope,str(attempt),result)
             feedback.append(result)
             core.update_job(job_id,attempts=attempt)
-        core.update_job(job_id,status='COMPLETADO',progress=100)
+        # Freeze all TRAIN proposals before opening evaluation windows. These
+        # results NEVER enter feedback or the scientific hypothesis memory.
+        if pipeline:
+            try:
+                for attempt,result in enumerate(feedback,1):
+                    if result.get('approved_train'):
+                        os.environ['QWR_CURRENT_ATTEMPT']=str(attempt)
+                        validate_forward(job_id,attempt,result,windows,cfg,stop)
+            except Exception as exc:
+                core.update_job(job_id,status='CANCELADO' if core.get_job(job_id)['stop_requested']==2 else 'PAUSADO',error=str(exc)[:1000])
+                if isinstance(exc,sqlite3.OperationalError):raise
+                return feedback
         report=core.REPORTS/f'{job_id}_v4.md'
-        report.write_text('# V4: investigación matemática TRAIN\n\nSin validación OOS ni apertura de holdout. PF >=1.20 es filtro, no garantía.\n\n```json\n'+json.dumps(feedback,indent=2,default=str)+'\n```\n',encoding='utf-8')
+        forward={}
+        if pipeline:
+            forward={str(n):memory('v4-forward:'+job_id,str(n)) for n in range(1,budget+1)}
+        report.write_text('# V4: investigación matemática\n\nHoldout final sellado. PF >=1.20 es filtro, no garantía. Forward exploratorio separado de TRAIN.\n\n```json\n'+json.dumps({'train':feedback,'forward':forward},indent=2,default=str)+'\n```\n',encoding='utf-8')
+        core.update_job(job_id,status='COMPLETADO',progress=100)
         return feedback
 
 
@@ -163,12 +242,14 @@ if __name__=='__main__':
     import argparse
     os.environ['QWR_OFFLINE']='1'
     parser=argparse.ArgumentParser();parser.add_argument('--demo',type=Path,required=True)
-    destination=parser.parse_args().demo.resolve();destination.mkdir(parents=True,exist_ok=False)
+    parser.add_argument('--pipeline',action='store_true')
+    args=parser.parse_args()
+    destination=args.demo.resolve();destination.mkdir(parents=True,exist_ok=False)
     core.DB=destination/'state.db';core.REPORTS=destination
-    idx=pd.date_range('2025-01-01',periods=1600,freq='15min',tz='UTC')
+    idx=pd.date_range('2025-01-01',periods=6000 if args.pipeline else 1600,freq='15min',tz='UTC')
     x=20000+np.cumsum(np.random.default_rng(42).normal(0,3,len(idx)))
     source=destination/'synthetic.csv'
     pd.DataFrame({'Open':x,'High':x+3,'Low':x-3,'Close':x},index=idx).to_csv(source,index_label='datetime')
-    job=core.new_job(source,{**core.DEFAULTS,'max_attempts':2,'max_requests':0},'synthetic-no-api')
+    job=core.new_job(source,{**core.DEFAULTS,'max_attempts':2,'max_requests':0,'v4_pipeline':args.pipeline},'synthetic-no-api')
     result=run(job,demo_specs)
     print(json.dumps({'job_id':job,'status':core.get_job(job)['status'],'hypotheses':len(result),'requests':core.get_job(job)['requests']}))
