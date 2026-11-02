@@ -89,3 +89,14 @@ No se fuerza evidencia favorable. Bases/reportes/bundles bajo audit/, fuera de G
   dentro del vocabulario autorizado y Python explora umbral/riesgo. No aprende
   operadores nuevos ni prueba todos los modelos econométricos posibles.
 - El holdout final no se abre. No se afirma que exista una estrategia rentable.
+
+## Evidencia de entrega
+
+PR #5 borrador, basado en #4: https://github.com/tonti1/Quantum-War-Room/pull/5
+Commit funcional df0cd47. Suite final local: 181 passed, 1 skipped (reportlab),
+208.38 s; audit/v41-release.txt. Focalizadas: 27 aprobadas.
+Demo nueva: dos hipótesis originales rechazadas TRAIN, cero API real. Replay
+idéntico en cinco comprobaciones, incluyendo resultado completo.
+SHA-256 de 368 archivos originales intactos. Índice de 123 archivos sin incidencias.
+CI Windows/Linux se verifica sobre el SHA del PR #5; consultar sus checks,
+no deducir su resultado a partir de los PR padre.
