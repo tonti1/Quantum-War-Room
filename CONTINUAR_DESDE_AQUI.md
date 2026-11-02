@@ -47,3 +47,9 @@ git log -4 --oneline
 ```
 La carpeta demo debe ser nueva. No publicar SQLite, bundles ni audit/.
 No ejecutar scripts de limpieza contra state.db.
+
+## Publicación
+PR #4 borrador: https://github.com/tonti1/Quantum-War-Room/pull/4
+Base del PR: feat/descubrimiento-matematico-v4 (PR #3 sigue sin fusionar).
+Commits de integración: b430c2a y 668eef3; consultar git log para documentación posterior.
+CI del PR #4 pendiente de resultado remoto al publicar; no asumir aprobado.
