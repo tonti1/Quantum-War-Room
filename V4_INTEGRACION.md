@@ -101,3 +101,13 @@ no se presenta como estrategia rentable.
   TRAIN pertinentes entre los cien registros más recientes.
 - Reanudar Windows sigue siendo explícito desde Streamlit; no se instala servicio.
 - PDF local requiere reportlab, ausente en este entorno; CI lo instala.
+
+## Resultado final local
+
+168 passed, 1 skipped (reportlab), 96.82 s. Log: audit/v4-integrated-release-verified.txt.
+14 pruebas de integración aprobadas. Demo integrada: dos hipótesis, COMPLETADO, cero API.
+Replay nuevo archivado en audit/v4-integrated-replay.json.
+Operaciones, PnL, drawdown, PF y resultado completo coinciden exactamente.
+Las dos hipótesis sintéticas fueron rechazadas en TRAIN; no se forzó promoción.
+SHA-256 de 368 archivos originales sin diferencias, incluidos state.db, data/
+y reports/. Índice de publicación: 119 archivos, sin incidencias.
