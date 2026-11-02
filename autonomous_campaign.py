@@ -443,6 +443,10 @@ def _run(cid):
                 change(cid,status='PAUSADA',finished_at=time.time(),phase='Presupuesto de ciclos agotado',error='Límite de ciclos alcanzado. Se puede ampliar al crear otra campaña.')
                 tell(cid,'LIMITE','Investigación acotada: límite configurado alcanzado.')
                 return
+            if cfg.get('scientific_v41') and int(state['cycles'])*int(settings['batch_attempts'])>=int(cfg.get('scientific_max_hypotheses',20)):
+                change(cid,status='PAUSADA',phase='Presupuesto científico agotado',finished_at=time.time())
+                tell(cid,'LIMITE','Se agotó el número prerregistrado de hipótesis; no ampliar tras observar OOS.')
+                return
             if time.monotonic()>=deadline:
                 change(cid,status='PAUSADA',finished_at=time.time(),phase='Límite de duración',error='Límite temporal alcanzado; reanuda para seguir buscando.')
                 tell(cid,'LIMITE','Pausa por duración máxima; progreso guardado.')

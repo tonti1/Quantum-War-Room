@@ -69,12 +69,22 @@ def validate_forward(job,attempt,result,windows,cfg,stop,runner=None):
                     if summary is None:
                         effective={**cfg,**{k:float(cfg.get(k,0))*cost for k in
                             ('spread_points','slippage_points','commission_roundtrip_usd_per_lot')}}
-                        summary=runner(window,result['specs'],effective,active_families=(family,))['summary']
+                        if cfg.get('scientific_v41'):effective['scientific_contract']=result['scientific_contract']
+                        evaluated=runner(window,result['specs'],effective,active_families=(family,))
+                        summary=evaluated['summary']
+                        if cfg.get('scientific_v41'):
+                            summary={**summary,'_session_pnl':[d['pnl'] for d in evaluated.get('daily',[])]}
                         from experiment_archive import clean
                         summary=clean(summary)
                         remember(scope,operation,summary)
                     evidence.append({'start':str(window.index[0]),'end':str(window.index[-1]),'cost':cost,'summary':summary})
                     reasons.extend(gates(summary,cfg))
+                    if cfg.get('scientific_v41'):
+                        from scientific_research import uncertainty
+                        contract=result['scientific_contract']
+                        inference=uncertainty(summary.get('_session_pnl',[]),contract['criteria'],contract['seed'])
+                        evidence[-1]['uncertainty']=inference
+                        if not inference['passed']:reasons.append(inference.get('reason','uncertainty_or_multiplicity_not_passed'))
             verdict={'state':'OOS_RECHAZADA' if reasons else 'OOS_FAVORABLE_NO_CERTIFICADA',
                      'reasons':sorted(set(reasons)),'windows':evidence,
                      'scope':'FROZEN_FORWARD_EXPLORATORY_NOT_FINAL_HOLDOUT'}

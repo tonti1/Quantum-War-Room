@@ -25,6 +25,9 @@ def render_campaign_page():
             'La cuota diaria local se calcula con la medianoche del Pacífico; la cuota efectiva del proveedor puede ser menor.')
     with st.expander('Crear campaña supervisada',expanded=not bool(all_campaigns())):
         mathematical=st.checkbox('Descubridor matemático V4 (DSL auditado)',value=False)
+        scientific=st.checkbox('V4.1: contrato científico e incertidumbre',value=False,disabled=not mathematical)
+        hypothesis_budget=st.number_input('Hipótesis máximas del protocolo V4.1',min_value=1,max_value=1000,value=20,disabled=not scientific)
+        scientific_dd=st.number_input('Drawdown máximo por estrategia V4.1 (%)',min_value=0.1,max_value=20.,value=4.,disabled=not scientific)
         with st.form('campaign_create'):
             st.write('Dataset:',Path(path).name if path else 'Sin archivo local seleccionado')
             st.write('Modelo Gemini:',setup['model'])
@@ -52,6 +55,9 @@ def render_campaign_page():
                 try:
                     campaign_cfg={**setup['config'],'v4_pipeline':mathematical,
                                   'mathematical_discovery_v4':mathematical}
+                    if mathematical and scientific:
+                        campaign_cfg.update(scientific_v41=True,scientific_max_hypotheses=int(hypothesis_budget),
+                                            max_drawdown_strategy_pct=float(scientific_dd))
                     cid=new_campaign(path,campaign_cfg,setup['model'],max_cycles=max_cycles,
                                      max_requests=daily,batch_attempts=batch,runtime_minutes=max_minutes,seed=seed,
                                      gemini_per_cycle=gemini_per_cycle,python_variants_per_idea=variants)

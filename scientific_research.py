@@ -1,0 +1,111 @@
+"""V4.1 original hypothesis contracts and conservative exploratory uncertainty."""
+import hashlib
+import json
+import math
+import time
+import numpy as np
+import core
+from math_dsl import identity,validate
+
+PROMPT='''V4.1 requires scientific_hypotheses keyed by the requested execution family.
+Each hypothesis must contain exactly: mathematical_family, hypothesis, rationale,
+assumptions, failure_modes, data_requirements, frequency, origin, sources.
+All first seven fields are nonempty strings (<=1500 characters).
+For this increment origin must be original_agent and sources must be [].
+Do not invent citations. Paper-inspired proposals require a future reviewed-source pipeline.
+Propose falsifiable econometric/probabilistic mechanisms, not chart patterns or arbitrary indicators.
+Use mathematical_family to name the mathematical mechanism, independently of legacy execution slots.
+Only TRAIN evidence may inform revision. Selection thresholds are fixed by Python, not by the model.'''
+
+
+def validate_hypothesis(raw):
+    fields={'mathematical_family','hypothesis','rationale','assumptions','failure_modes','data_requirements','frequency'}
+    if not isinstance(raw,dict) or set(raw)!=fields|{'origin','sources'}:raise ValueError('Incomplete scientific hypothesis contract')
+    if any(not isinstance(raw[k],str) or not raw[k].strip() or len(raw[k])>1500 for k in fields):raise ValueError('Invalid scientific hypothesis text')
+    if raw['origin']!='original_agent' or raw['sources']!=[]:
+        raise ValueError('Paper claims require independently reviewed full-text sources; not available in V4.1 increment')
+    return {**{k:raw[k].strip() for k in sorted(fields)},'origin':'original_agent','sources':[]}
+
+
+def preregister(job,attempt,raw,formula,cfg,dataset_hash,execution_spec=None):
+    hypothesis=validate_hypothesis(raw)
+    formula=validate(formula)
+    maximum=int(cfg.get('scientific_max_hypotheses',20))
+    if not 1<=maximum<=100000:raise ValueError('Invalid preregistered hypothesis budget')
+    alpha=float(cfg.get('scientific_alpha',.05))
+    if not 0<alpha<=.05:raise ValueError('Scientific alpha must be in (0,.05]')
+    criteria={'pf_min':max(1.2,float(cfg.get('min_profit_factor',1.2))),
+              'drawdown_max_pct':float(cfg.get('max_drawdown_strategy_pct',4)),
+              'min_trades':int(cfg.get('min_trades_per_strategy',8)),
+              'alpha':alpha,'planned_tests':maximum*6*4,'cost_multipliers':[1,2],
+              'bootstrap_replicates':min(20000,max(2000,math.ceil(maximum*24/alpha*2))),
+              'block_sessions':5,'min_sessions':40,
+              'parameter_grid':{'threshold_multipliers':[.8,1.,1.2],'risk_multipliers':[.5,1.]}}
+    if not 0<criteria['drawdown_max_pct']<=100:raise ValueError('Invalid drawdown preregistration')
+    content={'schema':'4.1','hypothesis':hypothesis,'formula':formula,'formula_id':identity(formula),
+             'dataset_hash':dataset_hash,'criteria':criteria,'seed':int(cfg.get('seed',42)),
+             'execution_spec':execution_spec}
+    encoded=json.dumps(content,sort_keys=True,separators=(',',':'))
+    identifier=hashlib.sha256(encoded.encode()).hexdigest()
+    scope='v41:'+job;operation='hypothesis:'+str(attempt)
+    with core.connect() as db:
+        db.execute('BEGIN IMMEDIATE')
+        row=db.execute('SELECT result_json FROM durable_checkpoints WHERE scope=? AND operation=?',(scope,operation)).fetchone()
+        if row:
+            saved=json.loads(row[0])
+            if saved['hypothesis_id']!=identifier:raise RuntimeError('Scientific preregistration conflict')
+            return saved
+        record={**content,'hypothesis_id':identifier,'started_at':time.time()}
+        db.execute('INSERT INTO durable_checkpoints VALUES(?,?,?,?)',(scope,operation,json.dumps(record),time.time()))
+    return record
+
+
+def finish(job,attempt,contract,result):
+    """Append result linkage; original contract remains unchanged."""
+    from discovery_v4 import remember
+    with core.connect() as db:
+        manifests=db.execute("SELECT experiment_id FROM experiment_manifests WHERE json_extract(manifest_json,'$.job_id')=? AND CAST(json_extract(manifest_json,'$.attempt') AS TEXT)=?",(job,str(attempt))).fetchall()
+    identifiers=[r[0] for r in manifests]
+    remember('v41:'+job,'result:'+str(attempt),{'hypothesis_id':contract['hypothesis_id'],
+             'finished_at':time.time(),'experiment_ids':identifiers,'train_verdict':result.get('approved_train',False),
+             'reasons':result.get('reasons',[]),'sensitivity':result.get('sensitivity',{}),
+             'training_cache_key':result.get('training_cache_key')})
+
+
+def uncertainty(daily_pnl,criteria,seed=42):
+    """Circular moving-block bootstrap of net session PnL; exploratory assumptions.
+
+    Fixed five-session blocks and 2000..20000 replicates. Centered-null p-value with
+    finite-simulation correction, Bonferroni across all planned variants.
+    Not valid under arbitrary nonstationarity/dependence; never certifies profit.
+    """
+    x=np.asarray(daily_pnl,dtype=float)
+    if x.ndim!=1 or len(x)<criteria['min_sessions'] or not np.isfinite(x).all():
+        return {'passed':False,'reason':'insufficient_finite_sessions','sessions':len(x)}
+    n=len(x);block=criteria['block_sessions'];reps=criteria['bootstrap_replicates']
+    if 1/(reps+1)*criteria['planned_tests']>criteria['alpha']:
+        return {'passed':False,'reason':'insufficient_monte_carlo_resolution',
+                'minimum_resolvable_p':1/(reps+1),'planned_tests':criteria['planned_tests']}
+    rng=np.random.default_rng(seed);means=[]
+    for _ in range(reps):
+        starts=rng.integers(0,n,size=math.ceil(n/block))
+        indices=((starts[:,None]+np.arange(block))%n).reshape(-1)[:n]
+        means.append(float(x[indices].mean()))
+    means=np.asarray(means);observed=float(x.mean())
+    p=float((1+np.count_nonzero(means-observed>=observed))/(reps+1))
+    corrected=min(1.,p*criteria['planned_tests'])
+    lo,hi=np.quantile(means,[.025,.975]).tolist()
+    return {'passed':bool(observed>0 and lo>0 and corrected<=criteria['alpha']),
+            'mean_daily_pnl':observed,'mean_ci95':[lo,hi],'p_centered_bootstrap':p,
+            'p_bonferroni':corrected,'planned_tests':criteria['planned_tests'],'sessions':n,
+            'minimum_resolvable_p':1/(reps+1),'scope':'EXPLORATORY_BLOCK_BOOTSTRAP_NOT_CERTIFICATION'}
+
+
+def demo_hypothesis():
+    return {'mathematical_family':'conditional_serial_dependence',
+            'hypothesis':'Lag-one return dependence predicts the direction of the next executable return.',
+            'rationale':'Estimate local serial dependence and scale exposure by causal return dispersion.',
+            'assumptions':'Local weak stationarity; past OHLC sufficient for the proposed signal.',
+            'failure_modes':'Dependence changes sign; costs exceed small conditional returns; volatility shifts.',
+            'data_requirements':'Chronological positive OHLC without duplicate timestamps.',
+            'frequency':'15 minute bars; fills at next open.', 'origin':'original_agent','sources':[]}
