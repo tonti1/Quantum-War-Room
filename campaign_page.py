@@ -24,6 +24,7 @@ def render_campaign_page():
     st.info('Gemini: hasta 7 reservas por 30 s y 14 por 60 s (ventanas móviles, compartidas). '
             'La cuota diaria local se calcula con la medianoche del Pacífico; la cuota efectiva del proveedor puede ser menor.')
     with st.expander('Crear campaña supervisada',expanded=not bool(all_campaigns())):
+        mathematical=st.checkbox('Descubridor matemático V4 (DSL auditado)',value=False)
         with st.form('campaign_create'):
             st.write('Dataset:',Path(path).name if path else 'Sin archivo local seleccionado')
             st.write('Modelo Gemini:',setup['model'])
@@ -39,16 +40,19 @@ def render_campaign_page():
                 gemini_per_cycle=st.number_input('Máximo Gemini por ciclo',min_value=1,max_value=12,
                     value=min(int(batch),max(1,int(setup['config'].get('max_requests',3)))),step=1)
             with c4:
-                variants=st.number_input('Intentos Python por propuesta Gemini',min_value=1,max_value=12,value=2,step=1)
+                variants=st.number_input('Intentos Python por propuesta Gemini (motor clásico)',min_value=1,max_value=12,value=2,step=1,disabled=mathematical)
             st.caption('Son límites, no llamadas obligatorias. Para 6 propuestas Gemini se necesitan al menos 6 intentos en el ciclo y variantes/propuesta = 1.')
             seed=st.number_input('Semilla reproducible',value=42,step=1)
+            st.caption('V4: seis variantes Python por hipótesis, TRAIN separado y dos ventanas forward con parámetros congelados. Holdout final sellado.')
             submit=st.form_submit_button('Crear e iniciar campaña',type='primary')
         if submit:
             if not path or not Path(path).is_file():
                 st.error('Usa Configuración → Históricos → Biblioteca local y selecciona un CSV ya importado.')
             else:
                 try:
-                    cid=new_campaign(path,setup['config'],setup['model'],max_cycles=max_cycles,
+                    campaign_cfg={**setup['config'],'v4_pipeline':mathematical,
+                                  'mathematical_discovery_v4':mathematical}
+                    cid=new_campaign(path,campaign_cfg,setup['model'],max_cycles=max_cycles,
                                      max_requests=daily,batch_attempts=batch,runtime_minutes=max_minutes,seed=seed,
                                      gemini_per_cycle=gemini_per_cycle,python_variants_per_idea=variants)
                     launch_campaign(cid)
@@ -71,6 +75,7 @@ def render_campaign_page():
 @st.fragment(run_every='5s')
 def _render_campaign_monitor(selected):
     c=get(selected);config=json.loads(c['settings_json']);qualified=preselected_candidates(selected)
+    mathematical=bool(json.loads(c['base_config']).get('v4_pipeline'))
     running=c['status'] in ('EN_COLA','INVESTIGANDO','EVALUANDO_CARTERA','ESPERANDO_CUOTA')
     from lab_runtime import is_running
     alive=is_running('campaign',selected)
@@ -96,15 +101,22 @@ def _render_campaign_monitor(selected):
     st.caption('Límite configurado de Gemini por ciclo: '+str(config.get('gemini_per_cycle','—'))+
                ' · Variantes Python/propuesta: '+str(config.get('python_variants_per_idea','—')))
     st.caption('Actualización automática cada 5 s. Los límites son máximos; si no hace falta otra hipótesis no se generan solicitudes artificiales.')
+    if mathematical:
+        render_math_monitor(selected)
     a,b,d,e=st.columns(4)
     a.metric('Estado',c['status']);b.metric('Ciclos ejecutados',f"{c['cycles']}/{config['max_cycles']}")
-    d.metric('Familias favorables en desarrollo',f'{len(qualified)}/3');e.metric('Carteras investigadas',c['portfolio_runs'])
+    if mathematical:
+        from v4_lifecycle import monitor
+        d.metric('Hipótesis con forward favorable',sum(r['state']=='OOS_FAVORABLE_NO_CERTIFICADA' for r in monitor(selected)['events']))
+    else:d.metric('Familias favorables en desarrollo',f'{len(qualified)}/3')
+    e.metric('Carteras investigadas',c['portfolio_runs'])
     one_shot=holdout_result(selected)
     if one_shot:
         st.warning('Holdout final abierto UNA SOLA VEZ: '+one_shot['verdict']+'. Para confirmar nuevas candidatas necesitarás datos posteriores independientes.')
     else:
-        st.caption('Holdout final: sellado, a la espera de 3 candidatas y una cartera compatible en TRAIN.')
-    st.caption('La evaluación de campaña reutiliza datos de selección: es replay TRAIN, no WFA independiente. '
+        st.caption('Holdout final: sellado. TRAIN no autoriza apertura ni combinación de cartera.')
+    st.caption('V4 mantiene dos ventanas forward fuera de TRAIN; su uso repetido es exploratorio. No selecciona cartera automáticamente.' if mathematical else
+               'La evaluación de campaña reutiliza datos de selección: es replay TRAIN, no WFA independiente. '
                'Las etiquetas WFA históricas también corresponden a desarrollo. El holdout se sella entre misiones y campañas.')
     b1,b2,b3=st.columns(3)
     with b1:
@@ -123,6 +135,11 @@ def _render_campaign_monitor(selected):
         if logfile.is_file():
             st.code(logfile.read_text(encoding='utf-8',errors='replace')[-4500:],language='text')
         else:st.caption('Sin log todavía. Si EN_COLA continúa y no hay log, revisa los permisos de Windows.')
+    if mathematical:
+        st.caption('Strategy Vault conserva cada candidata y su veredicto; consulta los identificadores VAULT en el monitor. Tras reiniciar Windows, pulsa Reanudar.')
+        with st.expander('Bitácora del supervisor'):
+            for entry in events(selected,limit=120):st.caption(f"{entry['kind']} · {entry['detail']}")
+        return
     qualified_rows=[{'Familia':family,'Versión':row['candidate_key'],
                      'Resultado':'Replay TRAIN favorable, no OOS',
                      'PnL OOS acumulado (exploratorio)':round(row['score'],2)}
@@ -149,3 +166,17 @@ def _render_campaign_monitor(selected):
             st.caption(f"{entry['kind']} · {entry['detail']}")
     st.caption('Se ejecuta en tu PC, solo mientras el proceso supervisor está activo. '
                'Al cerrar/reiniciar Windows, usa Reanudar; SQLite conserva los checkpoints.')
+
+
+def render_math_monitor(cid):
+    from v4_lifecycle import monitor
+    summary=monitor(cid)
+    st.subheader('Descubrimiento matemático V4')
+    a,b,c=st.columns(3)
+    a.metric('Hipótesis únicas (fórmulas)',summary['unique_hypotheses'])
+    b.metric('Fórmulas rechazadas',summary['rejected_formulas'])
+    c.metric('Variantes Python completadas',summary['variants'])
+    st.caption('Fase y tiempo de misión arriba; el tiempo transcurrido incluye pausas. Forward exploratorio no equivale a holdout final ni rentabilidad garantizada.')
+    st.dataframe([{'Misión':r['mission'],'Hipótesis':r['attempt'],'Estado':r['state'],
+                   'Motivo / evidencia':json.dumps(r['detail'],ensure_ascii=False)}
+                  for r in summary['events']],hide_index=True,use_container_width=True)

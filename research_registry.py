@@ -293,6 +293,23 @@ def attach_oos_evidence(job_id,attempt,family,spec,holdout,wfa):
     return cid
 
 
+def record_v4_forward(cid,job_id,attempt,verdict):
+    """Separate frozen-forward evidence; never populate final holdout fields."""
+    if not cid:raise ValueError('Missing V4 Vault candidate')
+    with _db() as db:
+        db.execute('BEGIN IMMEDIATE')
+        existing=db.execute("SELECT metrics_json FROM candidate_observations WHERE candidate_id=? AND job_id=? AND attempt=? AND scope='V4_FROZEN_FORWARD'",
+                            (cid,job_id,int(attempt))).fetchone()
+        payload=json.dumps(verdict,sort_keys=True,default=str)
+        if existing:
+            if existing[0]!=payload:raise ValueError('Conflicting V4 forward evidence')
+            return
+        db.execute('UPDATE strategy_candidates SET status=?,wfa_json=?,last_seen_utc=? WHERE candidate_id=?',
+                   (verdict['state'],payload,iso_utc(),cid))
+        db.execute('INSERT INTO candidate_observations (candidate_id,job_id,attempt,assessed_utc,scope,passed,metrics_json) VALUES(?,?,?,?,?,?,?)',
+                   (cid,job_id,int(attempt),iso_utc(),'V4_FROZEN_FORWARD',int(verdict['state']=='OOS_FAVORABLE_NO_CERTIFICADA'),payload))
+
+
 def get_candidates(status=None,limit=300):
     init_registry()
     with _db() as c:
