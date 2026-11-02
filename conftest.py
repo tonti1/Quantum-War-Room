@@ -7,6 +7,8 @@ import pytest
 @pytest.fixture(autouse=True)
 def isolated_lab(tmp_path, monkeypatch):
     """Tests must never mutate production history or use live credentials."""
+    import dotenv
+    monkeypatch.setattr(dotenv,'load_dotenv',lambda *a,**kw:False)
     import core, worker, autonomous_campaign, research_memory, research_reports
     tmp_path = tmp_path / '_lab'
     tmp_path.mkdir()

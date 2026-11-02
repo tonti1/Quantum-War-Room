@@ -4,6 +4,23 @@ import time
 from core import connect
 
 
+class InvalidProposal(ValueError):
+    """A response was received, but failed the audited proposal schema."""
+
+
+def claim_recovery(cid,job_id,limit=2):
+    """Persistent retry budget, never reset by process restarts."""
+    operation='recovery:'+job_id
+    with connect() as db:
+        db.execute('BEGIN IMMEDIATE')
+        row=db.execute('SELECT result_json FROM durable_checkpoints WHERE scope=? AND operation=?',(cid,operation)).fetchone()
+        used=json.loads(row[0])['used'] if row else 0
+        if used>=limit:return False
+        db.execute('INSERT INTO durable_checkpoints VALUES(?,?,?,?) ON CONFLICT(scope,operation) DO UPDATE SET result_json=excluded.result_json',
+                   (cid,operation,json.dumps({'used':used+1}),time.time()))
+    return True
+
+
 def finish_cycle(cid, job_id):
     with connect() as db:
         db.execute('BEGIN IMMEDIATE')
@@ -36,6 +53,7 @@ def durable_proposal(job_id, attempt, callback):
         if row:
             previous=json.loads(row[0])
             if previous['state']=='completed':return previous['specs']
+            if previous['state']=='rejected':raise InvalidProposal(previous['reason'])
             if previous['state']!='retryable':
                 raise RuntimeError('Gemini outcome unknown: refusing automatic resend; manual reconciliation required')
         db.execute('INSERT INTO durable_checkpoints VALUES(?,?,?,?) ON CONFLICT(scope,operation) DO UPDATE SET result_json=excluded.result_json',
@@ -43,6 +61,10 @@ def durable_proposal(job_id, attempt, callback):
     try:
         specs=callback()
     except Exception as exc:
+        if isinstance(exc,InvalidProposal):
+            with connect() as db:
+                db.execute('UPDATE durable_checkpoints SET result_json=? WHERE scope=? AND operation=?',
+                           (json.dumps({'state':'rejected','reason':str(exc)[:1200]}),job_id,operation))
         # Only an explicit provider rejection is safe to retry automatically.
         if '429' in str(exc):
             with connect() as db:

@@ -18,9 +18,13 @@ def academic_protocol(specs, paper, draft=None):
     draft=draft if isinstance(draft,dict) else {}
     source_scope=paper.get('source_scope','Fuente sin detallar')
     pdf=bool(paper.get('full_text_available'))
-    mode=specs.get('breakout',{}).get('mode','desconocido')
-    if mode not in MAPPINGS:
-        raise ValueError('La lógica académica debe usar un modo auditado en engine.py')
+    # Use the execution schema, including family-specific modes and safe formulas.
+    # A mapping entry alone must never authorize an executable proposal.
+    from engine import validate_specs
+    audited=validate_specs(specs)
+    mode=audited['breakout']['mode']
+    rule=('Fórmula causal validada por symbolic_formulas; ejecución al open siguiente. '
+          'Diseño exploratorio, no réplica del paper.' if mode=='formula' else MAPPINGS[mode])
     original_market={
         'orb_stocks':'Acciones de EE. UU. (filtros Stocks in Play)',
         'momentum_etfs':'ETF y/o índice estudiado por autores',
@@ -40,7 +44,8 @@ def academic_protocol(specs, paper, draft=None):
         'original_market':original_market,
         'target_market':'NQ exploratorio; ejecución en NDX100 no verificada',
         'implemented_mode':mode,
-        'implemented_rule':MAPPINGS[mode],
+        'implemented_rule':rule,
+        'audited_formula':audited['breakout'].get('formula'),
         'agent_claim_unverified':safe('source_claim'),
         'agent_adaptation_notes':safe('adaptation_limits'),
         'agent_falsification':safe('falsification'),

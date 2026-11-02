@@ -5,6 +5,7 @@ import time
 import subprocess
 import sys
 from pathlib import Path
+from core import get_job
 import streamlit as st
 from core import BASE
 from settings_page import current_setup
@@ -85,7 +86,7 @@ def _render_campaign_monitor(selected):
             st.warning('La campaña sigue EN_COLA. Revisa el registro del supervisor para detectar errores de arranque.')
     duration=time.time()-float(c['started_at'] or c['created'])
     h=int(duration//3600);m=int(duration%3600//60);sec=int(duration%60)
-    active_job=get_job(c['current_job_id']) if c['current_job_id'] else None
+    active_job = get_job(c['current_job_id']) if c['current_job_id'] else None
     real_phase=(active_job.get('stage','') if active_job and active_job['status'] in ('EJECUTANDO','EN_COLA') else (c.get('phase') or 'Pendiente'))
     st.caption(f'Tiempo desde creación de campaña: {h:02}:{m:02}:{sec:02} · Fase: {real_phase} · PID: {c.get("pid") or "—"}')
     if active_job:

@@ -472,6 +472,15 @@ def _run(cid):
                 try:
                     run_job(job_id)
                 except Exception as exc:
+                    # Only a known local lock failure is automatically recoverable.
+                    # Unknown network outcomes and integrity errors remain fail-closed.
+                    if isinstance(exc,sqlite3.OperationalError) and any(
+                            text in str(exc).lower() for text in ('database is locked','database is busy')):
+                        from campaign_checkpoints import claim_recovery
+                        if claim_recovery(cid,job_id,limit=2):
+                            tell(cid,'RECUPERACION','Bloqueo SQLite: checkpoint conservado; reintento acotado de la misma misión.')
+                            time.sleep(1)
+                            continue
                     change(cid,status='PAUSADA',error=f'Misión {job_id}: {exc}'[:1000])
                     tell(cid,'ERROR',f'Misión {job_id}: {exc}')
                     return
