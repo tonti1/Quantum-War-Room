@@ -1,50 +1,74 @@
-# Continuar Quantum War Room V4.1
+# Continuar Quantum War Room V4.2
 
-Fecha: 2026-11-02. Rama: codex/v41-investigador-cuantitativo.
-PR #5 borrador: https://github.com/tonti1/Quantum-War-Room/pull/5
-Base: codex/integracion-descubridor-v4 (PR #4); dependencia transitiva PR #3.
-Los PR #3 y #4 seguían sin fusionar, con CI Windows/Linux aprobado al iniciar.
-No se fusionó ninguno. No escribir en main ni cambiar datos/credenciales reales.
+Fecha: 2026-11-02. Rama: codex/v42-fuentes-verificables.
+Base: codex/v41-investigador-cuantitativo, PR #5, SHA a3e64a3.
+Dependencias PR #4 y #3. Los tres siguen en borrador, sin conflictos y con CI
+aprobado al verificarlos. No se fusionó nada ni se escribió en main.
 
-## Incremento implementado
-Commit funcional df0cd47: operadores econométricos causales; contrato de hipótesis
-original antes de TRAIN, criterios y parrilla prerregistrados, trazabilidad dentro
-de manifiestos offline; sensibilidad de parámetros; incertidumbre por bootstrap
-circular de bloques y corrección de multiplicidad planificada, con rechazo por
-muestra/resolución insuficiente. UI y supervisor con presupuesto científico global.
-Drawdown V4.1 inicial configurable 4%, PF >=1.20. Holdout final sellado.
-AGENTS.md actualizado; especificación y límites: V41_INVESTIGADOR.md.
+## Implementado y comprobado
+- Fuentes arXiv/Crossref/SSRN-DOI: consulta acotada, caché persistente, versiones
+  inmutables, pasajes verificables y niveles metadata/abstract/parcial/completo
+  disponible. No confundir disponibilidad con revisión integral.
+- Extrapolaciones con IDs revisados dentro del contrato y manifiesto offline.
+  Auditoría Markdown solo lectura: paper_audit.py.
+- Laboratorios A/B/C secuenciales, origen validado y memoria TRAIN separada;
+  contratos, fórmulas, resultados y rechazos atribuidos. Catálogo compartido.
+  Presupuesto de múltiples pruebas compartido por dataset, no reiniciable por
+  campaña. Copias parametrizadas entre laboratorios rechazadas.
+- Supervisor, checkpoints, Vault y Streamlit reutilizados. Monitor muestra
+  contratos/fuentes/laboratorio. Criba de diversidad forward sin abrir holdout.
+- AGENTS.md y V42_CAPACIDADES.md describen garantías y límites.
 
-## Pruebas realmente realizadas
-181 passed, 1 skipped (reportlab ausente), 208.38 s.
-Log local ignorado: audit/v41-release.txt. Focalizadas: 27 aprobadas.
-Demo audit/v41-release-demo: 2 hipótesis, COMPLETADO, cero llamadas API,
-ambas rechazadas TRAIN. Replay audit/v41-replay.json: operaciones, PnL,
-drawdown, PF y resultado completo idénticos.
-Conservación SHA-256: 368 archivos originales sin cambios (state.db/data/reports).
-Índice revisado: 123 archivos sin incidencias. Sin campaña real ni trading.
-CI Windows/Linux del PR #5: consultar el último SHA y su evidencia en Actions
-antes de aprobar; el CI de los padres no sustituye el CI de esta rama.
+## Evidencia real
+Suite estable final: 197 passed, 1 skipped (reportlab ausente), 138.64 s.
+Log: audit/v42-labs-release.txt. Focalizadas finales: 11 passed, 16.25 s.
+Suite previa a laboratorios: 193 passed, 1 skipped. Primera ejecución intermedia
+falló porque se editaron fuentes durante pytest; luego se repitió sin ediciones,
+sin cambiar ni desactivar las pruebas de integridad.
 
-## Pendiente (no declarar misión completa)
-1. Fuentes académicas: ingestión y revisión verificable de textos completos.
-   Actualmente solo se aceptan hipótesis originales sin citas; papers se rechazan.
-2. Control de búsqueda adaptativa, sensibilidad a tamaño de bloque, potencia y
-   exposición externa. El bootstrap actual es exploratorio bajo supuestos.
-3. Selección de tres lógicas independientes, dependencia de cartera y validación
-   definitiva. No confundir tres parámetros similares ni tres PF altos con ello.
-4. CPU acumulativa entre reinicios y límites duros por proceso. El límite CPU
-   actual es cooperativo por invocación (120s por defecto), no un sandbox.
-5. Ampliar optimización matemática: actualmente umbral/riesgo sobre AST propuesto,
-   sin aprender nuevos operadores ni implementar toda la econometría posible.
+Demo: audit/v42-labs-demo/demonstration.json. Tres ciclos A/B/C, tres llamadas
+SDK simuladas, cero reales, 18 variantes y 108 manifiestos/backtests. Pausa tras
+ciclo 1 y reanudación hasta 3; nueva reentrada no repite solicitudes. Estado
+PAUSADA por presupuesto, holdout null. Tres entradas Vault con sus veredictos;
+no se encontraron ni se forzaron tres estrategias rentables.
+Replay: operaciones, PnL, drawdown, PF y resultado completo idénticos.
+Streamlit verificado mediante AppTest, no mediante navegación manual.
+Auditoría de fuente sintética: 2 versiones, 1 revisada, integridad correcta.
+Consultas reales SSRN 2440866 y arXiv 0903.0474: solo metadata/abstract;
+auditoría íntegra, 0 pasajes revisados. No revisión de esos papers completos.
+Conservación: 368 originales state.db/data/reports sin cambios SHA-256;
+ningún archivo nuevo en data/reports. Artefactos y bases demo solo en audit/.
 
+## Publicación
+PR #6 en borrador: https://github.com/tonti1/Quantum-War-Room/pull/6
+Commit funcional a207558; base rama de PR #5. Consultar enlace
+exacto en audit/v42-published-pr.json. Verificar CI Windows/Linux del SHA final
+(publicado en el PR); no sustituirlo por el CI de sus padres. No fusionar.
+
+## Pendiente, sin declarar V4.2 finalizada
+- Lectura/crítica autónoma de metodología completa, verificación editorial de PDF.
+- Exploración de parámetros internos de AST, política formal de agotamiento de
+  familias. Hoy optimiza umbral/riesgo; Gemini puede proponer estructuras nuevas.
+- Laboratorios concurrentes/colas independientes y CPU acumulativa con límites
+  duros. Hoy son líneas secuenciales y CPU cooperativa por invocación.
+- Walk-forward móvil anidado. Hoy dos ventanas forward con parámetros congelados,
+  exploratorias cuando se reutilizan entre hipótesis.
+- Diversidad de señales, colas y dependencia condicional, cartera conjunta y
+  reglas compartidas. Correlación baja no prueba independencia. Holdout sellado.
+- Control adaptativo completo y exposición a datasets similares con otro hash;
+  bootstrap/Bonferroni actuales son exploratorios bajo supuestos.
+- Materializar de nuevo Markdown de diversidad si se interrumpe después del
+  checkpoint de ciclo; los resultados quedan intactos y el monitor los reconstruye.
+
+## Próximos comandos (carpetas e informes nuevos)
 ```powershell
 cd D:\tradingBot
 git status --short --branch
-git log -4 --oneline
+git log -5 --oneline
 .\.venv\Scripts\python.exe -m pytest -q -ra
-.\.venv\Scripts\python.exe discovery_v4.py --demo audit/demo-v41-nueva --scientific
+.\.venv\Scripts\python.exe demo_scientific_labs.py --demo audit/demo-labs-nueva
+.\.venv\Scripts\python.exe paper_audit.py --db audit/demo-labs-nueva/state.db --output audit/demo-labs-nueva/auditoria-adicional.md
 ```
-La carpeta demo debe ser nueva. No publicar audit/, SQLite ni bundles privados.
-No ejecutar scripts de limpieza ni ampliar protocolos tras observar OOS para
-conseguir aprobación. No fusionar PR sin autorización explícita.
+Para estudiar la demo: demonstration.json, sources.md y replay.md dentro de su
+carpeta. No ejecutar campañas reales ni leer .env. No editar Python mientras
+pytest/demo ejecuta: la huella incluye todas las fuentes del motor.

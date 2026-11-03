@@ -27,14 +27,14 @@ def remember(scope,operation,value):
                    (scope,operation,json.dumps(value,default=str),time.time()))
 
 
-def training_memory(dataset_hash):
+def training_memory(dataset_hash,laboratory=None):
     """Only TRAIN records: forward/Vault outcomes never enter Gemini context."""
     with core.connect() as db:
         rows=db.execute("SELECT result_json FROM durable_checkpoints WHERE scope IN ('v4-science','v4-rejections') ORDER BY created DESC LIMIT 100").fetchall()
     result=[]
     for row in rows:
         record=json.loads(row[0])
-        if record.get('training_dataset_sha256')==dataset_hash:
+        if record.get('training_dataset_sha256')==dataset_hash and (laboratory is None or record.get('laboratory')==laboratory):
             result.append({k:record.get(k) for k in ('formula_id','family','hypothesis','reasons','base','stress','scope')})
             if len(result)==4:break
     return result
@@ -153,6 +153,10 @@ def run(job_id,generator=None):
             os.environ['QWR_CURRENT_ATTEMPT']=str(attempt)
             os.environ['QWR_BACKTEST_STAGE']='V4 TRAIN discovery'
             family=FAMILIES[(int(cfg.get('campaign_iteration',0))*budget+attempt-1)%len(FAMILIES)]
+            from scientific_labs import selected
+            laboratory=selected(cfg,attempt)
+            prior_train=training_memory(train_hash,laboratory)
+            lab_feedback=[r for r in feedback if not laboratory or r.get('laboratory')==laboratory]
             specs=None
             proposal_audited=False
             contract=None
@@ -167,8 +171,13 @@ def run(job_id,generator=None):
                         core.update_job(job_id,status='PAUSADO',stage='V4 API budget exhausted');return feedback
                     def propose():
                         available=int(cfg.get('max_requests',1))-core.get_job(job_id)['requests']
+                        paper_context=None
+                        if cfg.get('scientific_v42'):
+                            from paper_evidence import prompt_context
+                            paper_context=prompt_context(cfg.get('scientific_source_ids',[]))
                         return worker.gemini_propose(job['model'],[],max(1,available),
-                            {'dsl_v4':True,'scientific_v41':scientific,'family':family,'scope':'TRAIN_ONLY'},shared_memory=(prior_train+feedback)[-4:])
+                            {'dsl_v4':True,'scientific_v41':scientific,'scientific_v42':bool(cfg.get('scientific_v42')),'laboratory':laboratory,'family':family,'scope':'TRAIN_ONLY'},
+                            paper_context=paper_context,shared_memory=(prior_train+lab_feedback)[-4:])
                     try:specs=propose()
                     except Exception:
                         from campaign_checkpoints import claim_recovery
@@ -178,14 +187,15 @@ def run(job_id,generator=None):
                         specs=propose()
                 else:
                     from campaign_checkpoints import durable_proposal
-                    specs=durable_proposal(job_id,attempt,lambda:generator(attempt,family,(prior_train+feedback)[-4:]))
+                    specs=durable_proposal(job_id,attempt,lambda:generator(attempt,family,(prior_train+lab_feedback)[-4:]))
                 hypothesis=specs.get('_research_notes',{}).get(family,{})
                 scientific_hypothesis=specs.get('_scientific_hypotheses',{}).get(family)
                 specs=validate_specs(specs)
                 formula=validate(specs[family]['formula'])
                 if scientific:
                     from scientific_research import preregister
-                    contract=preregister(job_id,attempt,scientific_hypothesis,formula,cfg,train_hash,specs[family])
+                    contract_cfg={**cfg,'research_laboratory':laboratory} if laboratory else cfg
+                    contract=preregister(job_id,attempt,scientific_hypothesis,formula,contract_cfg,train_hash,specs[family])
                     hypothesis=contract['hypothesis']
                 proposal_audited=True
                 if pipeline:
@@ -202,7 +212,7 @@ def run(job_id,generator=None):
                             remember(scope,f'variant:{attempt}:{n}',{'attempt':attempt,'variant':n}))
                     else:result=optimize(train,specs,family,execution_cfg,stop)
                     result.update({'family':family,'formula_id':identity(formula),'version':4,'hypothesis':hypothesis,
-                                   'training_dataset_sha256':train_hash})
+                                   'training_dataset_sha256':train_hash,'laboratory':laboratory})
                     remember('v4-science',key,result)
                 result={**result,'training_cache_key':key}
                 if contract:
@@ -221,6 +231,7 @@ def run(job_id,generator=None):
                     return feedback
                 result={'family':family,'proposal':specs,'approved_train':False,'reasons':[str(exc)],'scope':'TRAIN_ONLY_NOT_OOS'}
                 result['training_dataset_sha256']=train_hash
+                result['laboratory']=laboratory
                 rejection_key=hashlib.sha256((train_hash+json.dumps(specs,sort_keys=True,default=str)+str(exc)).encode()).hexdigest()
                 remember('v4-rejections',rejection_key,result)
                 if pipeline:
@@ -281,7 +292,9 @@ if __name__=='__main__':
     parser=argparse.ArgumentParser();parser.add_argument('--demo',type=Path,required=True)
     parser.add_argument('--pipeline',action='store_true')
     parser.add_argument('--scientific',action='store_true')
+    parser.add_argument('--papers',action='store_true',help='Synthetic reviewed-source demo; no network')
     args=parser.parse_args()
+    if args.papers:args.scientific=True
     destination=args.demo.resolve();destination.mkdir(parents=True,exist_ok=False)
     core.DB=destination/'state.db';core.REPORTS=destination
     idx=pd.date_range('2025-01-01',periods=6000 if args.pipeline or args.scientific else 1600,freq='15min',tz='UTC')
@@ -291,6 +304,16 @@ if __name__=='__main__':
     cfg={**core.DEFAULTS,'max_attempts':2,'max_requests':0,'v4_pipeline':args.pipeline or args.scientific,
          'scientific_v41':args.scientific,'scientific_max_hypotheses':2}
     if args.scientific:cfg['max_drawdown_strategy_pct']=4.
+    generator=scientific_demo_specs if args.scientific else demo_specs
+    if args.papers:
+        from paper_evidence import demo_source
+        core.initialize()
+        source_id=demo_source()
+        cfg.update(scientific_v42=True,scientific_source_ids=[source_id],allow_synthetic_sources=True)
+        def generator(attempt,family,feedback):
+            specs=scientific_demo_specs(attempt,family,feedback)
+            specs['_scientific_hypotheses'][family].update(origin='paper_extrapolation',sources=[source_id])
+            return specs
     job=core.new_job(source,cfg,'synthetic-no-api')
-    result=run(job,scientific_demo_specs if args.scientific else demo_specs)
+    result=run(job,generator)
     print(json.dumps({'job_id':job,'status':core.get_job(job)['status'],'hypotheses':len(result),'requests':core.get_job(job)['requests']}))

@@ -524,6 +524,10 @@ def _run(cid):
             # A crash before this transaction resumes the same completed mission.
             from campaign_checkpoints import finish_cycle
             finish_cycle(cid,job_id)
+            if cfg.get('scientific_v42'):
+                from strategy_independence import record_campaign_report
+                diversity=record_campaign_report(cid)
+                tell(cid,'DIVERSIDAD',f"Terna exploratoria admisible: {diversity['eligible']}. No se abre holdout ni se ejecuta cartera.")
             save_campaign_report(cid)
             # El supervisor NO termina tras 3 estrategias, aunque la cartera pase proxy.
     except Exception as exc:

@@ -74,6 +74,7 @@ def validate_forward(job,attempt,result,windows,cfg,stop,runner=None):
                         summary=evaluated['summary']
                         if cfg.get('scientific_v41'):
                             summary={**summary,'_session_pnl':[d['pnl'] for d in evaluated.get('daily',[])]}
+                            if cfg.get('scientific_v42'):summary['_session_days']=[str(d['day']) for d in evaluated.get('daily',[])]
                         from experiment_archive import clean
                         summary=clean(summary)
                         remember(scope,operation,summary)
@@ -114,12 +115,14 @@ def monitor(cid):
     with core.connect() as db:
         created=db.execute("SELECT result_json FROM durable_checkpoints WHERE scope=? AND operation LIKE 'created:%'",(cid,)).fetchall()
         jobs=[json.loads(r[0])['job_id'] for r in created]
-        rows=[];variants=0;unique=set();rejected=0
+        rows=[];variants=0;unique=set();rejected=0;scientific=[]
         for job in jobs:
+            for contract in db.execute("SELECT operation,result_json FROM durable_checkpoints WHERE scope=? AND operation LIKE 'hypothesis:%' ORDER BY created",('v41:'+job,)):
+                scientific.append({'mission':job,'attempt':contract['operation'].split(':')[1],**json.loads(contract['result_json'])})
             for r in db.execute('SELECT scope,operation,result_json FROM durable_checkpoints WHERE scope LIKE ? ORDER BY created,rowid',(f'v4-state:{job}:%',)):
                 item=json.loads(r['result_json'])
                 if r['operation']=='HIPOTESIS' and item.get('formula_id'):unique.add(item['formula_id'])
                 if r['operation']=='RECHAZADA_FORMULA':rejected+=1
                 rows.append({'mission':job,'attempt':r['scope'].rsplit(':',1)[1],'state':r['operation'],'detail':item})
             variants+=db.execute("SELECT count(*) FROM durable_checkpoints WHERE scope=? AND operation LIKE 'variant:%'",('v4:'+job,)).fetchone()[0]
-    return {'unique_hypotheses':len(unique),'rejected_formulas':rejected,'variants':variants,'events':rows}
+    return {'unique_hypotheses':len(unique),'rejected_formulas':rejected,'variants':variants,'events':rows,'scientific':scientific}
