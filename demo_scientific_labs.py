@@ -14,7 +14,7 @@ import autonomous_campaign as campaign
 import discovery_v4 as discovery
 
 
-def demonstrate(destination):
+def demonstrate(destination,nested=False):
     destination=Path(destination).resolve();destination.mkdir(parents=True,exist_ok=False)
     core.DB=destination/'state.db';core.REPORTS=destination;core.DATA=destination
     core.initialize()
@@ -27,6 +27,7 @@ def demonstrate(destination):
     cfg={**core.DEFAULTS,'v4_pipeline':True,'scientific_v41':True,'scientific_v42':True,
          'scientific_labs':True,'scientific_source_ids':[source_id],'allow_synthetic_sources':True,
          'scientific_max_hypotheses':3,'max_drawdown_strategy_pct':4}
+    if nested:cfg.update(nested_walkforward=True,scientific_cpu_seconds=360)
     cid=campaign.new_campaign(data,cfg,'mock-no-api',max_cycles=3,batch_attempts=1,gemini_per_cycle=1)
     calls=[]
     class Client:
@@ -77,5 +78,6 @@ def demonstrate(destination):
 
 if __name__=='__main__':
     parser=argparse.ArgumentParser();parser.add_argument('--demo',required=True,type=Path)
-    result=demonstrate(parser.parse_args().demo)
+    parser.add_argument('--nested',action='store_true')
+    args=parser.parse_args();result=demonstrate(args.demo,args.nested)
     print(json.dumps({k:v for k,v in result.items() if k!='monitor'}))

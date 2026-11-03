@@ -58,6 +58,12 @@ def preregister(job,attempt,raw,formula,cfg,dataset_hash,execution_spec=None):
         dependence=float(cfg.get('independence_max_abs_correlation',.6))
         if not 0<=dependence<1:raise ValueError('Invalid preregistered diversity threshold')
         criteria.update(independence_max_abs_correlation=dependence,min_passing_variants=3)
+    if cfg.get('nested_walkforward'):
+        from nested_walkforward import PROTOCOL
+        # 72 inner evaluations + 4 nested outer + 4 subsequent forward.
+        criteria.update(nested_protocol=PROTOCOL,planned_tests=maximum*(6*4*3+4+4),
+                        portfolio_signal_correlation_max=.8,portfolio_trade_overlap_max=.5)
+        criteria['bootstrap_replicates']=min(20000,max(2000,math.ceil(criteria['planned_tests']/alpha*2)))
     content={'schema':'4.1','hypothesis':hypothesis,'formula':formula,'formula_id':identity(formula),
              'dataset_hash':dataset_hash,'criteria':criteria,'seed':int(cfg.get('seed',42)),
              'execution_spec':execution_spec}

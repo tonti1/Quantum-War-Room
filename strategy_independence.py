@@ -56,21 +56,26 @@ def campaign_report(cid):
             if not row[0].isdigit():continue
             train=json.loads(row[1]);forward=memory('v4-forward:'+job,row[0])
             if not forward or forward['state']!='OOS_FAVORABLE_NO_CERTIFICADA' or not train.get('scientific_contract'):continue
-            daily={}
+            daily={};signals={};operations=[]
             for window in forward.get('windows',[]):
                 if window['cost']==2:
                     summary=window['summary']
+                    signals.update(summary.get('_signals',{}));operations.extend(summary.get('_operations',[]))
                     for day,pnl in zip(summary.get('_session_days',[]),summary.get('_session_pnl',[])):
                         if day in daily:raise ValueError('Overlapping forward sessions')
                         daily[day]=pnl
             contract=train['scientific_contract']
             candidates.append({'id':contract['hypothesis_id'],'formula':train['specs'][train['family']]['formula'],
-                               'mathematical_family':contract['hypothesis']['mathematical_family'],'daily':daily})
+                               'mathematical_family':contract['hypothesis']['mathematical_family'],'daily':daily,'signals':signals,'trades':operations})
     candidates=list({r['id']:r for r in candidates}.values())
     if len(candidates)>20:return {'eligible':False,'reasons':['diversity_search_budget_exceeded'],'candidates':len(candidates)}
     comparisons=[]
     for group in itertools.combinations(sorted(candidates,key=lambda r:r['id']),3):
         checked=assess(group,float(cfg.get('independence_max_abs_correlation',.6)))
+        if checked['eligible'] and cfg.get('nested_walkforward'):
+            from portfolio_research import prepare
+            prepared=prepare(group,max_pnl_correlation=float(cfg.get('independence_max_abs_correlation',.6)))
+            checked={**checked,'eligible':prepared['ready'],'portfolio_preparation':prepared,'reasons':prepared['reasons']}
         if checked['eligible']:return {**checked,'hypotheses':[r['id'] for r in group],'candidates':len(candidates)}
         comparisons.append(checked)
     return {'eligible':False,'candidates':len(candidates),'reasons':['no_diverse_roster_with_sufficient_evidence'],

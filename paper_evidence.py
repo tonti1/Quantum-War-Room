@@ -35,15 +35,26 @@ class SafeRedirect(HTTPRedirectHandler):
         return super().redirect_request(req,fp,code,msg,headers,newurl)
 
 
-def fetch(url):
-    if urlparse(url).scheme!='https' or urlparse(url).hostname not in HOSTS:raise ValueError('Untrusted metadata endpoint')
-    # One bounded user-requested lookup; no hidden retries or bulk crawling.
+def reserve_request():
+    """Shared persistent allowance for metadata and full-text requests."""
     with core.connect() as db:
         db.execute('BEGIN IMMEDIATE')
         rows=db.execute("SELECT created FROM durable_checkpoints WHERE scope='paper-fetch' AND created>?",(time.time()-86400,)).fetchall()
-        if len(rows)>=20:raise RuntimeError('Paper metadata daily budget exhausted (20)')
-        if rows and time.time()-max(r[0] for r in rows)<3:raise RuntimeError('Wait at least 3 seconds between metadata requests')
+        if len(rows)>=20:raise RuntimeError('Paper daily budget exhausted (20)')
+        if rows and time.time()-max(r[0] for r in rows)<3:raise RuntimeError('Wait at least 3 seconds between paper requests')
         db.execute('INSERT INTO durable_checkpoints VALUES(?,?,?,?)',('paper-fetch',str(time.time_ns()),'{}',time.time()))
+
+
+def fetch(url):
+    from lab_runtime import exclusive_run
+    with exclusive_run('paper-network','global'):
+        return _fetch(url)
+
+
+def _fetch(url):
+    if urlparse(url).scheme!='https' or urlparse(url).hostname not in HOSTS:raise ValueError('Untrusted metadata endpoint')
+    # One bounded user-requested lookup; no hidden retries or bulk crawling.
+    reserve_request()
     request=Request(url,headers={'User-Agent':'QuantumWarRoom-research/4.2','Accept':'application/json, application/atom+xml'})
     with build_opener(SafeRedirect()).open(request,timeout=20) as response:
         body=response.read(2_000_001)
@@ -120,8 +131,8 @@ def search(kind,query,loader=None):
         return [{'identifier':e.findtext('a:id','',ns).rsplit('/abs/',1)[-1],
                  'title':' '.join(e.findtext('a:title','',ns).split())}
                 for e in ET.fromstring(body).findall('a:entry',ns)[:5]]
-    if kind=='doi':
-        body=cached_load('https://api.crossref.org/works?query.bibliographic='+quote(query.strip(),safe='')+'&rows=5&select=DOI,title',loader)
+    if kind in ('doi','ssrn'):
+        body=cached_load('https://api.crossref.org/works?query.bibliographic='+quote(query.strip(),safe='')+'&rows=5&select=DOI,title'+('&filter=prefix:10.2139' if kind=='ssrn' else ''),loader)
         return [{'identifier':r['DOI'],'title':r.get('title',[''])[0]} for r in json.loads(body)['message']['items'][:5]]
     raise ValueError('Search supports arxiv or doi; SSRN lookup uses its exact identifier')
 

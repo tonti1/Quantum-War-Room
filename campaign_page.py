@@ -29,10 +29,12 @@ def render_campaign_page():
         verified_sources=st.checkbox('V4.2: fuentes revisadas y diversidad forward',value=False,disabled=not scientific or not mathematical)
         source_ids=[]
         laboratories=False
+        nested=False
         if verified_sources and scientific and mathematical:
             from paper_evidence_page import render
             source_ids=render()
             laboratories=st.checkbox('Laboratorios A/B/C: memorias TRAIN separadas',value=False)
+            nested=st.checkbox('V4.3: walk-forward anidado dentro de TRAIN',value=False)
         hypothesis_budget=st.number_input('Hipótesis máximas del protocolo V4.1',min_value=1,max_value=1000,value=20,disabled=not scientific)
         scientific_dd=st.number_input('Drawdown máximo por estrategia V4.1 (%)',min_value=0.1,max_value=20.,value=4.,disabled=not scientific)
         with st.form('campaign_create'):
@@ -66,6 +68,7 @@ def render_campaign_page():
                         campaign_cfg.update(scientific_v41=True,scientific_max_hypotheses=int(hypothesis_budget),
                                             max_drawdown_strategy_pct=float(scientific_dd))
                         if verified_sources:campaign_cfg.update(scientific_v42=True,scientific_source_ids=source_ids,independence_max_abs_correlation=.6)
+                        if nested:campaign_cfg['nested_walkforward']=True
                         if laboratories:
                             if not source_ids:raise ValueError('El laboratorio C requiere una fuente revisada seleccionada')
                             campaign_cfg['scientific_labs']=True

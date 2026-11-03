@@ -33,3 +33,4 @@
   y CONTINUAR_DESDE_AQUI.md con pruebas reales, límites y próximos comandos.
 - La demo científica es `python discovery_v4.py --demo CARPETA_NUEVA --scientific`.
   Archivos de audit/, bundles y datos no deben entrar en commits.
+- V4.3: protocolo anidado prerregistrado dentro de TRAIN; no enviar diagnósticos externos a prompts ni elegir folds por PnL. PDF recuperado no equivale a metodología revisada; no publicar PDFs.
