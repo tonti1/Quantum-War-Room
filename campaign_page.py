@@ -26,6 +26,13 @@ def render_campaign_page():
     with st.expander('Crear campaña supervisada',expanded=not bool(all_campaigns())):
         mathematical=st.checkbox('Descubridor matemático V4 (DSL auditado)',value=False)
         scientific=st.checkbox('V4.1: contrato científico e incertidumbre',value=False,disabled=not mathematical)
+        verified_sources=st.checkbox('V4.2: fuentes revisadas y diversidad forward',value=False,disabled=not scientific or not mathematical)
+        source_ids=[]
+        laboratories=False
+        if verified_sources and scientific and mathematical:
+            from paper_evidence_page import render
+            source_ids=render()
+            laboratories=st.checkbox('Laboratorios A/B/C: memorias TRAIN separadas',value=False)
         hypothesis_budget=st.number_input('Hipótesis máximas del protocolo V4.1',min_value=1,max_value=1000,value=20,disabled=not scientific)
         scientific_dd=st.number_input('Drawdown máximo por estrategia V4.1 (%)',min_value=0.1,max_value=20.,value=4.,disabled=not scientific)
         with st.form('campaign_create'):
@@ -58,6 +65,10 @@ def render_campaign_page():
                     if mathematical and scientific:
                         campaign_cfg.update(scientific_v41=True,scientific_max_hypotheses=int(hypothesis_budget),
                                             max_drawdown_strategy_pct=float(scientific_dd))
+                        if verified_sources:campaign_cfg.update(scientific_v42=True,scientific_source_ids=source_ids,independence_max_abs_correlation=.6)
+                        if laboratories:
+                            if not source_ids:raise ValueError('El laboratorio C requiere una fuente revisada seleccionada')
+                            campaign_cfg['scientific_labs']=True
                     cid=new_campaign(path,campaign_cfg,setup['model'],max_cycles=max_cycles,
                                      max_requests=daily,batch_attempts=batch,runtime_minutes=max_minutes,seed=seed,
                                      gemini_per_cycle=gemini_per_cycle,python_variants_per_idea=variants)
@@ -109,6 +120,10 @@ def _render_campaign_monitor(selected):
     st.caption('Actualización automática cada 5 s. Los límites son máximos; si no hace falta otra hipótesis no se generan solicitudes artificiales.')
     if mathematical:
         render_math_monitor(selected)
+        if json.loads(c['base_config']).get('scientific_v42'):
+            from strategy_independence import campaign_report
+            st.write('V4.2: diversidad forward, sin autorización para abrir holdout')
+            st.json(campaign_report(selected))
     a,b,d,e=st.columns(4)
     a.metric('Estado',c['status']);b.metric('Ciclos ejecutados',f"{c['cycles']}/{config['max_cycles']}")
     if mathematical:
@@ -182,6 +197,10 @@ def render_math_monitor(cid):
     a.metric('Hipótesis únicas (fórmulas)',summary['unique_hypotheses'])
     b.metric('Fórmulas rechazadas',summary['rejected_formulas'])
     c.metric('Variantes Python completadas',summary['variants'])
+    with st.expander('Contratos científicos: hipótesis, fórmula y fuentes examinadas'):
+        for record in summary.get('scientific',[]):
+            st.write(record['mission']+' · '+record['hypothesis_id'])
+            st.json(record)
     st.caption('Fase y tiempo de misión arriba; el tiempo transcurrido incluye pausas. Forward exploratorio no equivale a holdout final ni rentabilidad garantizada.')
     st.dataframe([{'Misión':r['mission'],'Hipótesis':r['attempt'],'Estado':r['state'],
                    'Motivo / evidencia':json.dumps(r['detail'],ensure_ascii=False)}

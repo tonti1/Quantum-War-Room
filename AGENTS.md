@@ -15,9 +15,15 @@
   de variantes ni memoria TRAIN. El holdout final permanece sellado durante
   descubrimiento; no combinar tres copias parametrizadas como estrategias distintas.
 - V4.1: contrato científico antes del primer backtest; registrar criterios,
-  hipótesis, origen, datos y fórmula. Por ahora solo `original_agent` sin citas:
-  no afirmar revisión de papers ni inventar referencias. La ingestión de fuentes
-  completas verificadas queda pendiente.
+  hipótesis, origen, datos y fórmula. V4.2 admite `paper_extrapolation` solo con
+  IDs de versiones seleccionadas y pasajes revisados en paper_evidence. Distinguir
+  metadatos, resumen, texto parcial y texto completo disponible. Un pasaje revisado
+  NO equivale a revisar todo el paper; las notas son interpretaciones del revisor.
+  No inventar referencias ni declarar replicación. Fuentes sintéticas solo en demos.
+- Laboratorios A/B/C: conservar atribución en contratos/resultados y memoria
+  TRAIN por laboratorio. Compartir presupuesto de múltiples pruebas por dataset;
+  no contar copias parametrizadas como líneas independientes. A/B originales,
+  C extrapolación con fuentes revisadas. Demo aislada: demo_scientific_labs.py.
 - PF mínimo 1.20 no certifica rentabilidad. V4.1 usa drawdown inicial configurable
   de 4%, sensibilidad, incertidumbre y multiplicidad; nunca rebajar estos controles
   ni modificar asserts para producir aprobación. Mostrar límites de muestra y

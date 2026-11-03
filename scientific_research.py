@@ -18,17 +18,29 @@ Use mathematical_family to name the mathematical mechanism, independently of leg
 Only TRAIN evidence may inform revision. Selection thresholds are fixed by Python, not by the model.'''
 
 
-def validate_hypothesis(raw):
+def validate_hypothesis(raw,source_records=None):
     fields={'mathematical_family','hypothesis','rationale','assumptions','failure_modes','data_requirements','frequency'}
     if not isinstance(raw,dict) or set(raw)!=fields|{'origin','sources'}:raise ValueError('Incomplete scientific hypothesis contract')
     if any(not isinstance(raw[k],str) or not raw[k].strip() or len(raw[k])>1500 for k in fields):raise ValueError('Invalid scientific hypothesis text')
-    if raw['origin']!='original_agent' or raw['sources']!=[]:
-        raise ValueError('Paper claims require independently reviewed full-text sources; not available in V4.1 increment')
-    return {**{k:raw[k].strip() for k in sorted(fields)},'origin':'original_agent','sources':[]}
+    if raw['origin']=='original_agent' and raw['sources']==[]:pass
+    elif raw['origin']=='paper_extrapolation':
+        allowed={r['source_id'] for r in (source_records or [])}
+        if not isinstance(raw['sources'],list) or not 1<=len(raw['sources'])<=3 or any(not isinstance(s,str) or s not in allowed for s in raw['sources']):
+            raise ValueError('Paper claims require selected reviewed source IDs')
+    else:raise ValueError('Paper claims require reviewed evidence; use original_agent or paper_extrapolation')
+    return {**{k:raw[k].strip() for k in sorted(fields)},'origin':raw['origin'],'sources':raw['sources']}
 
 
 def preregister(job,attempt,raw,formula,cfg,dataset_hash,execution_spec=None):
-    hypothesis=validate_hypothesis(raw)
+    source_records=[]
+    if cfg.get('scientific_v42'):
+        from paper_evidence import evidence
+        source_records=evidence(cfg.get('scientific_source_ids',[]))
+        if not cfg.get('allow_synthetic_sources') and any(r.get('provider')=='synthetic_fixture' for r in source_records):
+            raise ValueError('Synthetic sources are only allowed in explicit demonstrations')
+    hypothesis=validate_hypothesis(raw,source_records)
+    from scientific_labs import validate_origin
+    validate_origin(cfg.get('research_laboratory'),hypothesis)
     formula=validate(formula)
     maximum=int(cfg.get('scientific_max_hypotheses',20))
     if not 1<=maximum<=100000:raise ValueError('Invalid preregistered hypothesis budget')
@@ -42,9 +54,16 @@ def preregister(job,attempt,raw,formula,cfg,dataset_hash,execution_spec=None):
               'block_sessions':5,'min_sessions':40,
               'parameter_grid':{'threshold_multipliers':[.8,1.,1.2],'risk_multipliers':[.5,1.]}}
     if not 0<criteria['drawdown_max_pct']<=100:raise ValueError('Invalid drawdown preregistration')
+    if cfg.get('scientific_v42'):
+        dependence=float(cfg.get('independence_max_abs_correlation',.6))
+        if not 0<=dependence<1:raise ValueError('Invalid preregistered diversity threshold')
+        criteria.update(independence_max_abs_correlation=dependence,min_passing_variants=3)
     content={'schema':'4.1','hypothesis':hypothesis,'formula':formula,'formula_id':identity(formula),
              'dataset_hash':dataset_hash,'criteria':criteria,'seed':int(cfg.get('seed',42)),
              'execution_spec':execution_spec}
+    if cfg.get('research_laboratory'):content['laboratory']=cfg['research_laboratory']
+    if source_records:
+        content.update(schema='4.2',source_evidence=[r for r in source_records if r['source_id'] in hypothesis['sources']])
     encoded=json.dumps(content,sort_keys=True,separators=(',',':'))
     identifier=hashlib.sha256(encoded.encode()).hexdigest()
     scope='v41:'+job;operation='hypothesis:'+str(attempt)
@@ -55,6 +74,24 @@ def preregister(job,attempt,raw,formula,cfg,dataset_hash,execution_spec=None):
             saved=json.loads(row[0])
             if saved['hypothesis_id']!=identifier:raise RuntimeError('Scientific preregistration conflict')
             return saved
+        if cfg.get('scientific_v42'):
+            # The same TRAIN dataset cannot reset its testing allowance by
+            # starting another campaign. Include older recorded scientific trials.
+            budget_scope='v42-budget:'+dataset_hash
+            policy=json.dumps(criteria,sort_keys=True)
+            previous=db.execute("SELECT result_json FROM durable_checkpoints WHERE scope=? AND operation='policy'",(budget_scope,)).fetchone()
+            if previous and previous[0]!=policy:raise RuntimeError('Scientific protocol changed for an already researched dataset')
+            prior=db.execute("SELECT result_json FROM durable_checkpoints WHERE scope LIKE 'v41:%' AND operation LIKE 'hypothesis:%' AND json_extract(result_json,'$.dataset_hash')=?",(dataset_hash,)).fetchall()
+            if cfg.get('research_laboratory'):
+                from strategy_independence import structure
+                for old in prior:
+                    old=json.loads(old[0])
+                    if old.get('laboratory') and old['laboratory']!=cfg['research_laboratory'] and structure(old['formula'])==structure(formula):
+                        raise ValueError('Another laboratory already examined this formula structure')
+            if any(json.loads(r[0])['criteria']!=criteria for r in prior):raise RuntimeError('Prior scientific criteria differ; a fresh independent dataset is required')
+            known={json.loads(r[0])['hypothesis_id'] for r in prior}
+            if identifier not in known and len(known)>=maximum:raise RuntimeError('Dataset scientific hypothesis budget exhausted')
+            db.execute('INSERT OR IGNORE INTO durable_checkpoints VALUES(?,?,?,?)',(budget_scope,'policy',policy,time.time()))
         record={**content,'hypothesis_id':identifier,'started_at':time.time()}
         db.execute('INSERT INTO durable_checkpoints VALUES(?,?,?,?)',(scope,operation,json.dumps(record),time.time()))
     return record
