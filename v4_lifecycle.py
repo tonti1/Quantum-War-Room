@@ -75,6 +75,11 @@ def validate_forward(job,attempt,result,windows,cfg,stop,runner=None):
                         if cfg.get('scientific_v41'):
                             summary={**summary,'_session_pnl':[d['pnl'] for d in evaluated.get('daily',[])]}
                             if cfg.get('scientific_v42'):summary['_session_days']=[str(d['day']) for d in evaluated.get('daily',[])]
+                            if cfg.get('nested_walkforward'):
+                                from math_dsl import signal
+                                values=signal(window,result['specs'][family]['formula'])
+                                summary['_signals']={str(t):int(v) for t,v in zip(window.index,values)}
+                                summary['_operations']=[[t['entry_time'],t['exit_time'],t['direction']] for t in evaluated['trades']]
                         from experiment_archive import clean
                         summary=clean(summary)
                         remember(scope,operation,summary)

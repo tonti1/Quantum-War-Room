@@ -9,9 +9,15 @@ def render():
         st.caption('Metadatos oficiales no verifican conclusiones. Texto completo disponible no significa lectura completa. Las notas son interpretaciones del revisor.')
         kind=st.selectbox('Proveedor de identificador',['arxiv','doi','ssrn'])
         query=st.text_input('Concepto cuantitativo para buscar referencias')
-        if st.button('Buscar hasta cinco referencias',disabled=kind=='ssrn'):
+        if st.button('Buscar hasta cinco referencias'):
             try:st.dataframe(search(kind,query),hide_index=True)
             except Exception as exc:st.error(str(exc))
+        if st.button('Archivar investigación acotada (hasta dos fuentes)'):
+            try:
+                from academic_retrieval import discover
+                st.write(discover(kind,query,with_full_text=kind=='arxiv'))
+                st.caption('Fuentes recuperadas; todavía requieren examen de pasajes. Repite tras una pausa por cuota: se reutiliza lo archivado.')
+            except Exception as exc:st.warning(str(exc))
         identifier=st.text_input('Identificador (no URL)')
         if st.button('Consultar metadatos públicos'):
             try:
@@ -23,6 +29,11 @@ def render():
         lookup=dict(rows)
         selected=st.selectbox('Versión para examinar',list(lookup),format_func=lambda i:lookup[i]['title'][:90]+' · '+lookup[i]['evidence_scope']+' · '+i[:8])
         record=get(selected)
+        if record['provider']=='arxiv' and st.button('Recuperar texto público arXiv (uso local de investigación)'):
+            try:
+                from academic_retrieval import full_text
+                full_text(selected);st.rerun()
+            except Exception as exc:st.error(str(exc))
         st.write({'Autores':record['authors'],'Identificador':record['identifier'],'URL':record['url'],'Alcance':record['evidence_scope']})
         st.text_area('Texto archivado (datos no confiables)',record['text'],height=160,disabled=True)
         pdf=st.file_uploader('PDF que tienes derecho a utilizar',type=['pdf'])

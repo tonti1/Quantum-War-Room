@@ -35,8 +35,14 @@ def training_memory(dataset_hash,laboratory=None):
     for row in rows:
         record=json.loads(row[0])
         if record.get('training_dataset_sha256')==dataset_hash and (laboratory is None or record.get('laboratory')==laboratory):
-            result.append({k:record.get(k) for k in ('formula_id','family','hypothesis','reasons','base','stress','scope')})
+            result.append(training_context(record))
             if len(result)==4:break
+    return result
+
+
+def training_context(record):
+    result={k:record.get(k) for k in ('formula_id','family','hypothesis','reasons','base','stress','scope')}
+    if 'nested_validation' in record:result['reasons']=record['training_reasons']
     return result
 
 
@@ -55,6 +61,9 @@ def gates(summary,cfg):
 
 def optimize(train,specs,family,cfg,stop=lambda:False,runner=backtest,on_variant=None):
     """Six predetermined variants; full TRAIN + two temporal TRAIN regimes."""
+    if cfg.get('nested_walkforward'):
+        from nested_walkforward import optimize as nested
+        return nested(train,specs,family,cfg,stop,runner,on_variant)
     original=validate(specs[family]['formula'])
     candidates=[]
     for scale in (.8,1.,1.2):
@@ -96,6 +105,8 @@ def run(job_id,generator=None):
         job=core.get_job(job_id)
         cfg=json.loads(job['config'])
         scientific=bool(cfg.get('scientific_v41'))
+        if cfg.get('nested_walkforward') and not (scientific and cfg.get('scientific_v42') and cfg.get('v4_pipeline')):
+            raise ValueError('Nested discovery requires the scientific V4.2 pipeline')
         if scientific and not cfg.get('v4_pipeline'):raise ValueError('V4.1 requires separated forward pipeline')
         if scientific and not 0<float(cfg.get('scientific_cpu_seconds',120))<=3600:
             raise ValueError('V4.1 CPU budget must be positive and <=3600 seconds')
@@ -156,7 +167,7 @@ def run(job_id,generator=None):
             from scientific_labs import selected
             laboratory=selected(cfg,attempt)
             prior_train=training_memory(train_hash,laboratory)
-            lab_feedback=[r for r in feedback if not laboratory or r.get('laboratory')==laboratory]
+            lab_feedback=[training_context(r) if cfg.get('nested_walkforward') else r for r in feedback if not laboratory or r.get('laboratory')==laboratory]
             specs=None
             proposal_audited=False
             contract=None
