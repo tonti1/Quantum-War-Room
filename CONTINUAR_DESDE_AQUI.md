@@ -40,7 +40,8 @@ Conservación: 368 originales state.db/data/reports sin cambios SHA-256;
 ningún archivo nuevo en data/reports. Artefactos y bases demo solo en audit/.
 
 ## Publicación
-Crear/actualizar PR V4.2 en borrador contra la rama de PR #5. Consultar enlace
+PR #6 en borrador: https://github.com/tonti1/Quantum-War-Room/pull/6
+Commit funcional a207558; base rama de PR #5. Consultar enlace
 exacto en audit/v42-published-pr.json. Verificar CI Windows/Linux del SHA final
 (publicado en el PR); no sustituirlo por el CI de sus padres. No fusionar.
 
