@@ -35,7 +35,8 @@ se atribuyó una estrategia al artículo. Conservación: 368 originales sin camb
 SHA-256; ningún archivo nuevo en data/reports. audit/v43-preservation.json.
 
 ## Publicación y continuación
-PR apilado sobre codex/v42-fuentes-verificables (#6), en borrador.
+PR #7: https://github.com/tonti1/Quantum-War-Room/pull/7
+Commit funcional 9551acb. Apilado sobre codex/v42-fuentes-verificables (#6), en borrador.
 Enlace exacto: audit/v43-published-pr.json. Verificar CI Windows/Linux del SHA
 final publicado; el CI de las ramas base no lo sustituye. No fusionar.
 
