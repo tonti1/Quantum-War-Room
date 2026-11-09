@@ -66,6 +66,7 @@ def run(destination):
              'min_trades_per_strategy':30,'max_requests':0,'max_attempts':1,'seed':42,
              'point_value_per_lot':20.,'lot_step':1.,'max_lots':1.,'risk_per_trade_usd':125.,
              'spread_points':.25,'slippage_points':.25,'commission_roundtrip_usd_per_lot':5.,
+             'tick_size_points':.25,'max_loss_pct':4.,'respect_risk_headroom':True,
              'execution_mode':'legacy_cost','hold_bars':8,'research_laboratory':'A',
              'experiment_protocol':{'hypotheses':1,'backtests_max':10,'optimization':False,
                  'folds':2,'train_sessions':80,'test_sessions':60,'embargo_sessions':1,
