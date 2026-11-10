@@ -64,6 +64,12 @@ def preregister(job,attempt,raw,formula,cfg,dataset_hash,execution_spec=None):
         criteria.update(nested_protocol=PROTOCOL,planned_tests=maximum*(6*4*3+4+4),
                         portfolio_signal_correlation_max=.8,portfolio_trade_overlap_max=.5)
         criteria['bootstrap_replicates']=min(20000,max(2000,math.ceil(criteria['planned_tests']/alpha*2)))
+    if cfg.get('scientific_prefilter'):
+        criteria['prefilter_bars']=int(cfg.get('prefilter_bars',15000))
+        if not 500<=criteria['prefilter_bars']<=100000:raise ValueError('Invalid prefilter budget')
+        # Count the two screening tests as well as every full regime/cost test.
+        criteria['planned_tests']=maximum*((80 if cfg.get('nested_walkforward') else 40)+2)
+        criteria['bootstrap_replicates']=min(20000,max(2000,math.ceil(criteria['planned_tests']/alpha*2)))
     content={'schema':'4.1','hypothesis':hypothesis,'formula':formula,'formula_id':identity(formula),
              'dataset_hash':dataset_hash,'criteria':criteria,'seed':int(cfg.get('seed',42)),
              'execution_spec':execution_spec}
@@ -92,6 +98,8 @@ def preregister(job,attempt,raw,formula,cfg,dataset_hash,execution_spec=None):
                 from strategy_independence import structure
                 for old in prior:
                     old=json.loads(old[0])
+                    if cfg.get('reject_equivalent_hypotheses') and structure(old['formula'])==structure(formula):
+                        raise ValueError('DUPLICATE_MECHANISM: formula structure already examined; parameter changes are variants')
                     if old.get('laboratory') and old['laboratory']!=cfg['research_laboratory'] and structure(old['formula'])==structure(formula):
                         raise ValueError('Another laboratory already examined this formula structure')
             if any(json.loads(r[0])['criteria']!=criteria for r in prior):raise RuntimeError('Prior scientific criteria differ; a fresh independent dataset is required')

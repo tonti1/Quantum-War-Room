@@ -61,6 +61,24 @@ def gates(summary,cfg):
 
 def optimize(train,specs,family,cfg,stop=lambda:False,runner=backtest,on_variant=None):
     """Six predetermined variants; full TRAIN + two temporal TRAIN regimes."""
+    if cfg.get('scientific_prefilter'):
+        # A fixed chronological TRAIN prefix is only a rejection gate. It cannot
+        # promote a candidate or choose a favorable period after seeing results.
+        prefix=train.iloc[:min(len(train),int(cfg.get('prefilter_bars',15000)))]
+        evidence=[];reasons=[]
+        for cost in (1,2):
+            if stop():raise InterruptedError('Discovery paused')
+            effective={**cfg,**{k:float(cfg.get(k,0))*cost for k in
+                ('spread_points','slippage_points','commission_roundtrip_usd_per_lot')}}
+            summary=runner(prefix,specs,effective,active_families=(family,))['summary']
+            evidence.append(summary);reasons.extend(gates(summary,cfg))
+        if reasons:
+            from experiment_archive import clean
+            return clean({'specs':specs,'approved_train':False,'score':None,
+                'reasons':sorted(set(reasons+['economic_prefilter_rejected'])),
+                'base':evidence[0],'stress':evidence[1],'windows':evidence,
+                'sensitivity':{'variants':0,'passing_variants':0,'not_run':'prefilter'},
+                'scope':'TRAIN_ONLY_NOT_OOS'})
     if cfg.get('nested_walkforward'):
         from nested_walkforward import optimize as nested
         return nested(train,specs,family,cfg,stop,runner,on_variant)
@@ -173,6 +191,8 @@ def run(job_id,generator=None):
             contract=None
             try:
                 if scientific and int(cfg.get('campaign_iteration',0))*budget+attempt>int(cfg.get('scientific_max_hypotheses',20)):break
+                if laboratory=='C' and not cfg.get('scientific_source_ids'):
+                    raise ValueError('SOURCE_UNAVAILABLE: laboratory C requires reviewed passages')
                 if generator is None:
                     remaining=int(cfg.get('max_requests',1))-core.get_job(job_id)['requests']
                     from campaign_checkpoints import proposal_state
@@ -187,7 +207,9 @@ def run(job_id,generator=None):
                             from paper_evidence import prompt_context
                             paper_context=prompt_context(cfg.get('scientific_source_ids',[]))
                         return worker.gemini_propose(job['model'],[],max(1,available),
-                            {'dsl_v4':True,'scientific_v41':scientific,'scientific_v42':bool(cfg.get('scientific_v42')),'laboratory':laboratory,'family':family,'scope':'TRAIN_ONLY'},
+                            {'dsl_v4':True,'scientific_v41':scientific,'scientific_v42':bool(cfg.get('scientific_v42')),'laboratory':laboratory,'family':family,'scope':'TRAIN_ONLY',
+                             'instrument':cfg.get('scientific_instrument','unspecified'),'frequency':cfg.get('scientific_frequency','infer from declared data requirements'),
+                             'available_fields':['Open','High','Low','Close']},
                             paper_context=paper_context,shared_memory=(prior_train+lab_feedback)[-4:])
                     try:specs=propose()
                     except Exception:

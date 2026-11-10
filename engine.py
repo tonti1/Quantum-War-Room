@@ -202,7 +202,10 @@ def indicators(df, specs):
     dn = (-delta.clip(upper=0)).ewm(alpha=1/p['rsi_window'],adjust=False,min_periods=p['rsi_window']).mean()
     rsi = 100 - (100/(1+up/dn.replace(0,np.nan)))
     rev = pd.Series(0,index=df.index,dtype=int)
-    if p.get('signal_kind','rsi') in ('zscore','bollinger','session_mean','formula'):
+    if p.get('signal_kind')=='formula':
+        from symbolic_formulas import signal as symbolic_signal
+        rev[:]=symbolic_signal(df,p['formula'])
+    elif p.get('signal_kind','rsi') in ('zscore','bollinger','session_mean'):
         window=p['rsi_window']
         mean=close.rolling(window,min_periods=window).mean().shift(1)
         std=close.rolling(window,min_periods=window).std().shift(1)
