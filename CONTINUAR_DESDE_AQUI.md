@@ -1,7 +1,13 @@
 # Estado de entrega — autonomía cuantitativa, 2026-11-10
 
 Rama codex/auditoria-fills-nq, apilada sobre PR #8. No se fusionó ningún PR.
-Commits verificables: bae5785 (contabilidad), 4c64e32 (integración y despacho DSL).
+Commits verificables: bae5785 (contabilidad), 4c64e32 (integración y despacho DSL),
+974e065 (presupuesto de resolución Monte Carlo).
+Validación final: 220 passed, 1 skipped, 1256.61 s; audit/autonomy-release-tests.txt.
+Omitida: reportlab.pdfgen ausente. Focalizadas del último ajuste: 18 passed.
+Conservación final: audit/autonomy-release-preservation.json, 368 originales intactos.
+PR en borrador y CI del SHA publicado: audit/autonomy-published-pr.json y audit/autonomy-ci.json.
+No confundir el código histórico 4c64e32 con la revisión de entrega.
 NO incluir los borrados locales de instaladores/INSTRUCCIONES_SENCILLAS.md ni tradingBot.rar.
 
 Resultados verificados de 4c64e32:

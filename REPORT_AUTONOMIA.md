@@ -122,3 +122,11 @@ Resultados exactos de la revisión final en CONTINUAR_DESDE_AQUI.md y los logs
 locales audit/autonomy-*. Las pruebas no sustituyen una validación de fills reales.
 Ver INTERPRETACION_AUTONOMIA.md para capacidades no completadas. No declarar
 terminada la misión completa ni rentabilidad a partir de esta integración.
+
+## Cierre local verificado
+
+Revisión funcional 974e065: 220 passed, 1 skipped (reportlab.pdfgen ausente),
+1256.61 s. Log audit/autonomy-release-tests.txt. Últimas focalizadas: 18 passed.
+Persisten advertencias de deprecación de NumPy/pandas; no se ocultaron ni se
+alteraron asserts. Conservación final: 368 archivos originales sin cambios.
+El CI remoto del SHA publicado se registra en el PR, no se presupone aprobado.
