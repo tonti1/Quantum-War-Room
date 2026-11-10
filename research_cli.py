@@ -1,0 +1,189 @@
+"""Isolated control surface for the existing scientific supervisor. No dotenv."""
+import os
+os.environ['QWR_OFFLINE']='1'  # Never read credentials from a file, even in live mode.
+import argparse
+import json
+import time
+from pathlib import Path
+from contextlib import contextmanager
+from types import SimpleNamespace
+from unittest.mock import patch
+import core
+
+
+def configure(workspace):
+    workspace=Path(workspace).resolve()
+    if not (workspace/'quality.json').is_file():raise ValueError('Prepare an isolated workspace first')
+    import autonomous_campaign,worker,research_memory,research_reports
+    for module in (core,autonomous_campaign,worker,research_memory,research_reports):
+        if hasattr(module,'REPORTS'):module.REPORTS=workspace/'reports'
+        if hasattr(module,'BASE'):module.BASE=workspace
+    core.DB=workspace/'research.db';core.DATA=workspace
+    core.REPORTS.mkdir(exist_ok=True)
+    os.environ['OBSIDIAN_VAULT_PATH']=str(workspace/'obsidian')
+    # All CLI workspaces share a separate quota ledger, not the production DB.
+    quota=Path(__file__).resolve().parent/'audit'/'gemini-research-quota.db'
+    quota.parent.mkdir(exist_ok=True)
+    os.environ['QWR_QUOTA_DB']=str(quota)
+    core.initialize()
+    return workspace
+
+
+def create(workspace,source=None,cycles=15,total_hypotheses=30,model='fixture',limits=None,source_ids=None):
+    from experiment_nq_m1 import prepare
+    workspace=Path(workspace).resolve()
+    if not workspace.exists():
+        if source is None:raise ValueError('A source is required for a new workspace')
+        prepare(source,workspace)
+    configure(workspace)
+    from research_registry import file_sha256
+    quality=json.loads((workspace/'quality.json').read_text())
+    data=workspace/'training_prefix.csv'
+    if file_sha256(data)!=quality['prefix_sha256']:raise ValueError('TRAIN archive altered')
+    if not 1<=cycles<=total_hypotheses<=100:raise ValueError('Invalid hypothesis budget (maximum 100)')
+    if model!='fixture':
+        if not limits or limits.get('verified_free_tier') is not True:
+            raise ValueError('Provide locally verified free-tier limits; historical quotas are not guarantees')
+        if not (1<=limits['rpm']<=14 and 1<=limits['rpd']<=450 and limits['tpm']>0):
+            raise ValueError('Invalid conservative model limits')
+    cfg={**core.DEFAULTS,'v4_pipeline':True,'scientific_v41':True,'scientific_v42':True,
+         'scientific_labs':True,'scientific_source_ids':source_ids or [],
+         'scientific_instrument':'NQ','scientific_frequency':'M1',
+         'scientific_max_hypotheses':total_hypotheses,'reject_equivalent_hypotheses':True,
+         'scientific_prefilter':True,'prefilter_bars':15000,'nested_walkforward':True,
+         'scientific_cpu_seconds':600,'max_runtime_minutes':60,
+         'scientific_bootstrap_max_replicates':400000,
+         'max_drawdown_strategy_pct':4.,'min_profit_factor':1.20,'min_trades_per_strategy':30,
+         'point_value_per_lot':20.,'lot_step':1.,'max_lots':1.,'risk_per_trade_usd':125.,
+         'spread_points':.25,'slippage_points':.25,'commission_roundtrip_usd_per_lot':5.,
+         'execution_mode':'legacy_cost','tick_size_points':.25,'max_loss_pct':4.,
+         'respect_risk_headroom':True,'gemini_limits':{model:limits} if limits else {}}
+    # Freeze scientific policy across batches before any new job is created.
+    policy=workspace/'research-policy.json'
+    scientific_policy={k:v for k,v in cfg.items() if k not in ('gemini_limits','scientific_source_ids')}
+    if policy.exists() and json.loads(policy.read_text())!=scientific_policy:
+        raise ValueError('Workspace scientific policy is immutable; do not reset budget after results')
+    policy.write_text(json.dumps(scientific_policy,indent=2),encoding='utf-8')
+    import autonomous_campaign as campaign
+    return campaign.new_campaign(data,cfg,model,max_cycles=cycles,batch_attempts=1,
+        max_requests=int((limits or {}).get('rpd',450)),gemini_per_cycle=1 if model=='fixture' else 3,runtime_minutes=60)
+
+
+@contextmanager
+def fixture_transport(workspace):
+    """A recorded JSON proposal is a fixture, never advertised as a real call."""
+    import autonomous_campaign as campaign
+    from google import genai
+    fixtures=json.loads((workspace/'fixtures.json').read_text(encoding='utf-8'))
+    class Client:
+        def __init__(self,**kwargs):self.models=self
+        def __enter__(self):return self
+        def __exit__(self,*args):pass
+        def generate_content(self,**kwargs):
+            job=core.get_job(os.environ['QWR_ACTIVE_JOB_ID'])
+            cfg=json.loads(job['config'])
+            from scientific_labs import selected
+            lab=selected(cfg,int(os.environ['QWR_CURRENT_ATTEMPT']))
+            number=int(cfg['campaign_iteration'])//3
+            choices=fixtures.get(lab,[])
+            if number>=len(choices):
+                from campaign_checkpoints import InvalidProposal
+                raise InvalidProposal('FIXTURE_EXHAUSTED: no invented fallback hypothesis')
+            return SimpleNamespace(text=json.dumps(choices[number]))
+    # Fixtures also exercise the quota code, but never debit the live ledger.
+    with patch.dict(os.environ,{'GEMINI_API_KEY':'mock-no-network',
+        'QWR_QUOTA_DB':str(workspace/'fixture-quota.db')}),patch.object(genai,'Client',Client):
+        yield
+
+
+def run(workspace,cid,allow_real_api=False,watch_hours=0):
+    workspace=configure(workspace)
+    import autonomous_campaign as campaign
+    state=campaign.get(cid)
+    if not state:raise ValueError('Unknown campaign')
+    if state['model']=='fixture':
+        with fixture_transport(workspace):campaign.run(cid)
+    else:
+        if not allow_real_api:raise ValueError('Live API is disabled; explicit --allow-real-api required')
+        if not os.environ.get('GEMINI_API_KEY'):raise ValueError('GEMINI_API_KEY must be supplied by your process environment')
+        if not 0<=watch_hours<=24:raise ValueError('Watch duration must be 0..24 hours')
+        deadline=time.monotonic()+watch_hours*3600
+        while True:
+            campaign.run(cid)
+            state=campaign.get(cid)
+            job=core.get_job(state['current_job_id']) if state['current_job_id'] else None
+            from campaign_checkpoints import proposal_state
+            proposal=proposal_state(job['id'],1) if job else None
+            if (not watch_hours or time.monotonic()>=deadline or state['stop_requested'] or
+                not job or job['stop_requested'] or not proposal or proposal['state']!='retryable' or
+                job['requests']>=json.loads(job['config'])['max_requests']):break
+            import gemini_quota
+            with gemini_quota._db() as db:
+                retry_at=float(db.execute('SELECT not_before FROM gemini_quota_control WHERE id=1').fetchone()[0])
+            # Local daily exhaustion is still enforced inside reserve on restart.
+            retry_at=max(time.time()+5,retry_at)
+            while time.time()<retry_at and time.monotonic()<deadline:
+                if campaign.get(cid)['stop_requested']:return export(workspace,cid)
+                time.sleep(max(.01,min(5,retry_at-time.time())))
+            if time.monotonic()>=deadline:break
+    return export(workspace,cid)
+
+
+def export(workspace,cid):
+    workspace=configure(workspace)
+    import autonomous_campaign as campaign
+    from v4_lifecycle import monitor
+    state=campaign.get(cid)
+    if not state:raise ValueError('Unknown campaign')
+    with core.connect() as db:
+        jobs=[json.loads(r[0])['job_id'] for r in db.execute("SELECT result_json FROM durable_checkpoints WHERE scope=? AND operation LIKE 'created:%' ORDER BY created",(cid,))]
+        rows=[];experiments=[]
+        for job in jobs:
+            rows.extend(json.loads(r[0]) for r in db.execute("SELECT result_json FROM durable_checkpoints WHERE scope=? AND operation='1'",('v4:'+job,)))
+            experiments.extend(r[0] for r in db.execute("SELECT experiment_id FROM experiment_manifests WHERE json_extract(manifest_json,'$.job_id')=?",(job,)))
+    result={'campaign':state,'monitor':monitor(cid),'train_results':rows,'experiment_ids':experiments,
+            'transport':'simulated SDK' if state['model']=='fixture' else 'real SDK authorized',
+            'holdout':campaign.holdout_result(cid)}
+    directory=workspace/'reports'/cid;directory.mkdir(exist_ok=True)
+    (directory/'results.json').write_text(json.dumps(result,indent=2),encoding='utf-8')
+    lines=['# Investigación autónoma',f"Campaña: {cid}; ciclos: {state['cycles']}; estado: {state['status']}",
+           'Transporte: '+result['transport'], 'Holdout final sin evaluar. No certifica rentabilidad.',
+           '| Laboratorio | Mecanismo | PF TRAIN | Decisión / razones |', '|---|---|---|---|']
+    for row in rows:
+        lines.append('| '+str(row.get('laboratory'))+' | '+str(row.get('hypothesis',{}).get('mathematical_family','No admitida'))+
+                     ' | '+str(row.get('base',{}).get('profit_factor'))+' | '+str(row.get('reasons',[])).replace('|','/')+' |')
+    (directory/'REPORT_AUTONOMIA.md').write_text('\n'.join(lines),encoding='utf-8')
+    return result
+
+
+def main(argv=None):
+    p=argparse.ArgumentParser(description=__doc__)
+    p.add_argument('command',choices=['create','start','resume','status','pause','cancel','quota','export'])
+    p.add_argument('--workspace',type=Path,required=True);p.add_argument('--source',type=Path)
+    p.add_argument('--campaign');p.add_argument('--cycles',type=int,default=15)
+    p.add_argument('--total-hypotheses',type=int,default=30);p.add_argument('--model',default='fixture')
+    p.add_argument('--limits',type=Path);p.add_argument('--source-id',action='append',default=[])
+    p.add_argument('--allow-real-api',action='store_true')
+    p.add_argument('--watch-hours',type=float,default=0)
+    a=p.parse_args(argv)
+    if a.command=='create':
+        print(create(a.workspace,a.source,a.cycles,a.total_hypotheses,a.model,
+                     json.loads(a.limits.read_text()) if a.limits else None,a.source_id));return
+    workspace=configure(a.workspace)
+    import autonomous_campaign as campaign
+    if a.command=='quota':
+        import gemini_quota
+        gemini_quota.initialize()
+        with gemini_quota._db() as db:
+            print(json.dumps({'ledger':os.environ['QWR_QUOTA_DB'],'reserved_requests':db.execute('SELECT count(*) FROM gemini_request_slots').fetchone()[0],
+                              'not_before':db.execute('SELECT not_before FROM gemini_quota_control').fetchone()[0]}));return
+    if not a.campaign:p.error('--campaign is required')
+    if a.command in ('start','resume'):
+        result=run(workspace,a.campaign,a.allow_real_api,a.watch_hours)
+        print(json.dumps({'status':result['campaign']['status'],'cycles':result['campaign']['cycles'],'backtests':len(result['experiment_ids'])}))
+    elif a.command=='status':print(json.dumps(campaign.get(a.campaign),indent=2))
+    elif a.command in ('pause','cancel'):campaign.request_stop(a.campaign,cancel=a.command=='cancel')
+    elif a.command=='export':export(workspace,a.campaign)
+
+
+if __name__=='__main__':main()

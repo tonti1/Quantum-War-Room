@@ -202,7 +202,10 @@ def indicators(df, specs):
     dn = (-delta.clip(upper=0)).ewm(alpha=1/p['rsi_window'],adjust=False,min_periods=p['rsi_window']).mean()
     rsi = 100 - (100/(1+up/dn.replace(0,np.nan)))
     rev = pd.Series(0,index=df.index,dtype=int)
-    if p.get('signal_kind','rsi') in ('zscore','bollinger','session_mean','formula'):
+    if p.get('signal_kind')=='formula':
+        from symbolic_formulas import signal as symbolic_signal
+        rev[:]=symbolic_signal(df,p['formula'])
+    elif p.get('signal_kind','rsi') in ('zscore','bollinger','session_mean'):
         window=p['rsi_window']
         mean=close.rolling(window,min_periods=window).mean().shift(1)
         std=close.rolling(window,min_periods=window).std().shift(1)
@@ -272,6 +275,8 @@ def _backtest_impl(df, specs, cfg, active_families=None):
     commission=float(cfg.get('commission_roundtrip_usd_per_lot',0.))
     if commission<0:raise ValueError('Comisión no puede ser negativa')
     fee_pts = float(cfg['spread_points'])+2*slip
+    tick=float(cfg.get('tick_size_points',0.))
+    if not math.isfinite(tick) or tick<0:raise ValueError('Invalid tick size')
     pv = float(cfg['point_value_per_lot'])
     risk = float(cfg['risk_per_trade_usd'])
     max_risk = float(cfg['max_open_risk_usd'])
@@ -282,6 +287,7 @@ def _backtest_impl(df, specs, cfg, active_families=None):
     active = {}
     trades = []
     curve = []
+    adverse_curve = []
     dates = []
     per_day = {}
     status = 'SIN_OBJETIVO'
@@ -296,10 +302,16 @@ def _backtest_impl(df, specs, cfg, active_families=None):
         return quote(raw,spreads[i],side,reference) if synthetic else float(raw)
 
     def executable(i,raw,side):
-        return execution_price(raw,spreads[i],side,slip,reference) if synthetic else float(raw)
+        price=execution_price(raw,spreads[i],side,slip,reference) if synthetic else float(raw)
+        return tick_round(price,side)
+
+    def tick_round(price,side):
+        if not tick:return float(price)
+        return (math.ceil(price/tick-1e-9) if side=='buy' else math.floor(price/tick+1e-9))*tick
 
     def exit_from_quote(price, direction):
-        return float(price) + (-slip if direction>0 else slip) if synthetic else float(price)
+        price=float(price) + (-slip if direction>0 else slip) if synthetic else float(price)
+        return tick_round(price,exit_side(direction))
 
     def pnl(pos,px):
         cost=(commission*pos['lots'] if synthetic else (fee_pts*pv+commission)*pos['lots'])
@@ -308,6 +320,19 @@ def _backtest_impl(df, specs, cfg, active_families=None):
     def mark_pnl(pos,i,raw):
         side=exit_side(pos['direction'])
         return pnl(pos,executable(i,raw,side) if synthetic else raw)
+
+    def adverse_pnl(pos,i):
+        # Under the same stop-first fill model used below, a stopped position
+        # cannot remain exposed to the remainder of the bar. Preserve opening
+        # gaps beyond its stop and exit slippage; never clamp to an account floor.
+        direction=pos['direction']
+        adverse=q(i,l[i] if direction>0 else h[i],exit_side(direction))
+        hit=adverse<=pos['stop'] if direction>0 else adverse>=pos['stop']
+        if hit:
+            opening=q(i,o[i],exit_side(direction))
+            price=min(opening,pos['stop']) if direction>0 else max(opening,pos['stop'])
+            return pnl(pos,exit_from_quote(price,direction))
+        return mark_pnl(pos,i,l[i] if direction>0 else h[i])
 
     for i in range(max(105, max(int(specs['breakout']['lookback'])+3,50)), len(df)):
         current_day = str(platform_day[i])
@@ -329,15 +354,25 @@ def _backtest_impl(df, specs, cfg, active_families=None):
                     continue
                 stop_pts = atr[i-1]*float(specs[family]['sl_atr'])
                 take_pts = atr[i-1]*float(specs[family]['tp_atr'])
+                if tick:
+                    stop_pts=math.ceil(stop_pts/tick-1e-9)*tick
+                    take_pts=math.ceil(take_pts/tick-1e-9)*tick
                 if stop_pts <= fee_pts*1.5:
                     continue
-                lots = math.floor(min((risk*float(specs[family].get('risk_multiplier',1.0)))/(stop_pts*pv), max_lots)/lot_step)*lot_step
+                # Include exit costs in planned stop risk. Entry spread/slippage
+                # are already embedded in synthetic entry; reserve exit slippage.
+                stop_cost=(slip+(tick if tick else 0))*pv+commission if synthetic else fee_pts*pv+commission
+                risk_per_lot=stop_pts*pv+stop_cost
+                lots = math.floor(min((risk*float(specs[family].get('risk_multiplier',1.0)))/risk_per_lot, max_lots)/lot_step)*lot_step
                 if lots < lot_step:
                     continue
                 committed = sum(p['risk'] for p in active.values())
-                this_risk = lots*stop_pts*pv
+                this_risk = lots*risk_per_lot
                 if committed + this_risk > max_risk+1e-8:
                     continue
+                if cfg.get('respect_risk_headroom',False):
+                    remaining=balance-max(floor,day_base*(1-float(cfg['daily_loss_pct'])/100))
+                    if committed+this_risk>=remaining:continue
                 entry = executable(i,o[i],'buy' if direction>0 else 'sell')
                 active[family] = {'direction':direction,'entry':entry,
                                   'stop':entry-direction*stop_pts,
@@ -346,11 +381,10 @@ def _backtest_impl(df, specs, cfg, active_families=None):
                                   'start_i':i,'start_time':str(df.index[i])}
 
         # Estimación conservadora del peor equity intrabar (combinando extremos).
-        worst_equity = balance+sum(mark_pnl(pos,i,l[i] if pos['direction']>0 else h[i])
-                                  for pos in active.values())
+        worst_equity = balance+sum(adverse_pnl(pos,i) for pos in active.values())
         dayrec['min_equity'] = min(dayrec['min_equity'], worst_equity)
         daily_floor = day_base*(1-float(cfg['daily_loss_pct'])/100)
-        open_floating_losses = sum(min(0.0,mark_pnl(pos,i,l[i] if pos['direction']>0 else h[i]))
+        open_floating_losses = sum(min(0.0,adverse_pnl(pos,i))
                                   for pos in active.values())
         open_limit_breach = zero and open_floating_losses <= -0.01*initial
         if worst_equity <= daily_floor or worst_equity <= floor or open_limit_breach:
@@ -370,10 +404,11 @@ def _backtest_impl(df, specs, cfg, active_families=None):
                 'open_positions':[{ 'strategy':name,'direction':int(pos['direction']),
                     'entry_time':pos['start_time'],'entry_price':round(float(pos['entry']),4),
                     'lots':float(pos['lots']),'assumed_stop':round(float(pos['stop']),4),
-                    'worst_pnl_this_bar_usd':round(float(mark_pnl(pos,i,l[i] if pos['direction']>0 else h[i])),2)}
+                    'worst_pnl_this_bar_usd':round(float(adverse_pnl(pos,i)),2)}
                     for name,pos in active.items()],
                 'note':'Estimación OHLC conservadora; no representa secuencia de ticks ni fills reales.'}
             curve.append(worst_equity)
+            adverse_curve.append(worst_equity)
             dates.append(df.index[i])
             dayrec['end'] = worst_equity
             break
@@ -411,6 +446,7 @@ def _backtest_impl(df, specs, cfg, active_families=None):
         dayrec['min_equity'] = min(dayrec['min_equity'], equity)
         dayrec['end'] = balance if last_bar_today else equity
         curve.append(equity)
+        adverse_curve.append(min(worst_equity,equity))
         dates.append(df.index[i])
         if equity <= day_base*(1-float(cfg['daily_loss_pct'])/100) or equity <= floor:
             status='BRECHA_DIARIA' if equity <= day_base*(1-float(cfg['daily_loss_pct'])/100) else 'BRECHA_TRAILING' if zero else 'BRECHA_TOTAL'
@@ -440,6 +476,11 @@ def _backtest_impl(df, specs, cfg, active_families=None):
     curve_s = pd.Series(curve,index=pd.DatetimeIndex(dates),dtype=float)
     peaks = curve_s.cummax().clip(lower=initial)
     maxdd = float(((curve_s-peaks)/peaks).min()*100)
+    # Include stop-aware adverse excursion against the previously observed peak.
+    # Do not presume the current bar's close occurred before its adverse move.
+    prior_peaks=peaks.shift(1,fill_value=initial)
+    adverse_s=pd.Series(adverse_curve,index=curve_s.index,dtype=float)
+    maxdd=min(maxdd,float(((adverse_s-prior_peaks)/prior_peaks).min()*100))
     pnls = [t['pnl'] for t in trades]
     summary = {
         'status':status, 'breach_evidence':breach_evidence, 'funding_profile':cfg.get('funding_profile','flex'),
@@ -449,6 +490,8 @@ def _backtest_impl(df, specs, cfg, active_families=None):
         'commission_roundtrip_usd_per_lot':commission,
         'trailing_floor_proxy_usd':round(floor,2) if zero else None,
         'total_pnl_usd':round(float(curve_s.iloc[-1]-initial),2),
+        'realized_pnl_usd':round(float(balance-initial),2),
+        'unrealized_liquidation_pnl_usd':round(float(curve_s.iloc[-1]-balance),2),
         'return_pct':round(float((curve_s.iloc[-1]/initial-1)*100),3),
         'max_drawdown_pct':round(maxdd,3), 'trades':len(trades),
         'win_rate_pct':round(100*sum(x>0 for x in pnls)/len(pnls),2) if pnls else 0.,

@@ -1,3 +1,90 @@
+# Estado de entrega — autonomía cuantitativa, 2026-11-10
+
+Rama codex/auditoria-fills-nq, apilada sobre PR #8. No se fusionó ningún PR.
+Commits verificables: bae5785 (contabilidad), 4c64e32 (integración y despacho DSL),
+974e065 (presupuesto de resolución Monte Carlo).
+Validación final: 220 passed, 1 skipped, 1256.61 s; audit/autonomy-release-tests.txt.
+Omitida: reportlab.pdfgen ausente. Focalizadas del último ajuste: 18 passed.
+Conservación final: audit/autonomy-release-preservation.json, 368 originales intactos.
+PR en borrador y CI del SHA publicado: audit/autonomy-published-pr.json y audit/autonomy-ci.json.
+No confundir el código histórico 4c64e32 con la revisión de entrega.
+NO incluir los borrados locales de instaladores/INSTRUCCIONES_SENCILLAS.md ni tradingBot.rar.
+
+Resultados verificados de 4c64e32:
+- Suite: 219 passed, 1 skipped, 1276.97 s; audit/autonomy-full-final.txt.
+- Focalizadas finales: 13 passed; audit/autonomy-dispatch-tests.txt.
+- Demo sintético: audit/autonomia-sintetica-final; CAM-371b2b966dc6,
+  A/B/C simulados, pausa ciclo 1, reanudación hasta 3, replay exacto, holdout null.
+- NQ: audit/autonomia-nq-final; CAM-d22126ea8dd2, 15 turnos, 10 hipótesis
+  A/B diferentes, 5 SOURCE_UNAVAILABLE para C, 20 backtests económicos.
+  Todas rechazadas. NO se ejecutó optimización/WFA histórico tras esos rechazos.
+- Pausa real CLI tras 11 ciclos/16 manifiestos; reanudación en otro proceso hasta
+  15 ciclos/20 manifiestos. Los 16 permanecen idénticos; 20/20 replays exactos.
+- audit/autonomia-nq-final/verification.json: 368 originales intactos.
+- Primera corrida audit/autonomia-nq-01 INVALIDADA para B: reveló que reversion
+  ignoraba el AST. Regresión antes: 1 failed/2 passed; después: 3 familias correctas.
+- Cero solicitudes Gemini reales. Ningún dataset, SQLite ni bundle publicado.
+
+Cambio posterior acotado: presupuesto Monte Carlo prerregistrado configurable;
+CLI usa máximo 400000 réplicas, con 98400 para 30 hipótesis/2460 comparaciones.
+No rebaja alfa/PF/DD ni cambia resultados del prefiltro. Las versiones anteriores
+mantienen el cap 20000 salvo configuración explícita. No reescribir contratos viejos.
+Replays históricos anteriores requieren el código 4c64e32: conservar esa revisión
+para reproducir; el rechazo de versiones diferentes es deliberado.
+
+Guías actuales: REPORT_AUTONOMIA.md e INTERPRETACION_AUTONOMIA.md.
+No declarar completa la misión amplia: Gemini real sigue sin probar, C no hace
+verificación semántica autónoma de papers, falta auditoría de rollover/calendario,
+no hay límite duro de RAM ni equivalencia algebraica completa. No afirmar rentabilidad.
+El watcher solo reanuda resultados retryable; desconocidos requieren conciliación.
+
+Comandos de validación (carpetas nuevas para --basetemp):
+```powershell
+$env:TEMP=(Resolve-Path audit/autonomy-temp).Path
+$env:TMP=$env:TEMP
+.venv\Scripts\python.exe -m pytest -q --basetemp audit/pytest-nueva-revision
+.venv\Scripts\python.exe research_cli.py --help
+```
+Ver guía para crear una campaña nueva con política fijada antes de probar.
+No modificar archivos Python durante tests o experimentos. No iniciar búsqueda
+masiva ni real mientras falte autorización y límites gratuitos verificados.
+
+---
+## Registro anterior (conservar; sus comandos/revisiones pueden estar superados)
+# Continuar — corrección prioritaria de contabilidad NQ (2026-11-04)
+
+Rama: codex/auditoria-fills-nq, basada en PR #8 (sin fusionar).
+Alcance limitado por presupuesto: NO se comenzó una búsqueda nueva A/B/C.
+Se reprodujo y corrigió el uso del extremo de vela posterior al stop para
+brechas intrabar. También riesgo neto de costos, tick configurable y drawdown
+adverso. El experimento fija tick 0.25 y pérdida operativa 4%; DD desde pico
+puede exceder 4% aunque pérdida inicial permanezca menor: son controles distintos.
+
+Guía ejecutable y límites: AUDITORIA_SIMULADOR_NQ.md.
+Nueva corrida privada: audit/nq-m1-corrected-stops. Job efa118c29b9a.
+Diez backtests, UNA hipótesis ya existente, rechazada; cero Gemini. Primer
+replay idéntico y reanudación conserva los mismos diez IDs. No extrapolar a
+rentabilidad ni OOS independiente. Originales en audit/nq-m1-fixed-real intactos.
+
+Focalizadas: 19 passed. Primera suite: 206 passed, 1 skipped, 6 errores de
+carpetas temporales ausentes; dos casos repetidos aisladamente pasaron.
+La suite repetida usa TEMP/TMP en audit/stop-test-temp y basetemp propio.
+Registrar su resultado final y CI del SHA publicado; no confundir CI de PR #8
+con esta nueva revisión. No editar Python durante experimentos o pruebas.
+
+Pendiente explícito: auditoría de rolls y sesiones/DST; CLI A/B/C offline con
+presupuesto configurable y deduplicación entre ciclos. La CLI actual es fija,
+no genera hipótesis nuevas; C requiere fuentes realmente revisadas. No aprobar
+estrategias por diferencias de indicadores ni abrir holdout. No retomar V4.4 WIP.
+
+Para continuar el protocolo existente sin Codex:
+```powershell
+.venv\Scripts\python.exe experiment_nq_m1.py --workspace audit/nq-m1-corrected-stops --resume
+```
+No cambiar código/datos para reanudar; para una nueva revisión usar carpeta nueva
+sin sobrescribir los experimentos previos. Ver guía para el comando inicial.
+
+---
 # Continuar — experimento real NQ M1, presupuesto limitado
 
 Rama: codex/experimento-nq-m1. Base PR #7, SHA 2cf276f.

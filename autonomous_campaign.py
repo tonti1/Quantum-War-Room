@@ -464,8 +464,9 @@ def _run(cid):
                 batch_cfg={**cfg,'max_attempts':int(settings['batch_attempts']),
                            'python_candidates_per_idea':int(settings.get('python_variants_per_idea',
                                                             cfg.get('python_candidates_per_idea',2))),
-                           'max_requests':min(int(settings.get('gemini_per_cycle',cfg.get('max_requests',1))),
-                                              int(settings['batch_attempts'])),
+                           # Requests include bounded retryable provider rejections;
+                           # a one-hypothesis batch may need more than one send.
+                           'max_requests':int(settings.get('gemini_per_cycle',cfg.get('max_requests',1))),
                            'research_mode':'fixed',
                            'campaign_defer_wfa':True,'campaign_formula_explore':True,
                            'campaign_iteration':int(state['cycles']),

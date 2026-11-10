@@ -34,3 +34,9 @@
 - La demo científica es `python discovery_v4.py --demo CARPETA_NUEVA --scientific`.
   Archivos de audit/, bundles y datos no deben entrar en commits.
 - V4.3: protocolo anidado prerregistrado dentro de TRAIN; no enviar diagnósticos externos a prompts ni elegir folds por PnL. PDF recuperado no equivale a metodología revisada; no publicar PDFs.
+- CLI de investigación: research_cli.py usa workspace aislado y no carga .env.
+  --allow-real-api es obligatorio para el transporte real; tests siempre simulados.
+  No cambiar la política científica para reiniciar presupuestos en el mismo dataset.
+  C sin pasajes revisados debe registrar SOURCE_UNAVAILABLE, nunca inventar fuentes.
+  Ejecutar pytest con TEMP/TMP y --basetemp nuevos dentro de audit/ si los temporales
+  del sistema desaparecen. No incluir borrados locales ajenos ni archivos .rar.
