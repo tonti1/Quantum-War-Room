@@ -46,11 +46,13 @@ def preregister(job,attempt,raw,formula,cfg,dataset_hash,execution_spec=None):
     if not 1<=maximum<=100000:raise ValueError('Invalid preregistered hypothesis budget')
     alpha=float(cfg.get('scientific_alpha',.05))
     if not 0<alpha<=.05:raise ValueError('Scientific alpha must be in (0,.05]')
+    bootstrap_cap=int(cfg.get('scientific_bootstrap_max_replicates',20000))
+    if not 2000<=bootstrap_cap<=1000000:raise ValueError('Invalid bootstrap compute budget')
     criteria={'pf_min':max(1.2,float(cfg.get('min_profit_factor',1.2))),
               'drawdown_max_pct':float(cfg.get('max_drawdown_strategy_pct',4)),
               'min_trades':int(cfg.get('min_trades_per_strategy',8)),
               'alpha':alpha,'planned_tests':maximum*6*4,'cost_multipliers':[1,2],
-              'bootstrap_replicates':min(20000,max(2000,math.ceil(maximum*24/alpha*2))),
+              'bootstrap_replicates':min(bootstrap_cap,max(2000,math.ceil(maximum*24/alpha*2))),
               'block_sessions':5,'min_sessions':40,
               'parameter_grid':{'threshold_multipliers':[.8,1.,1.2],'risk_multipliers':[.5,1.]}}
     if not 0<criteria['drawdown_max_pct']<=100:raise ValueError('Invalid drawdown preregistration')
@@ -63,13 +65,13 @@ def preregister(job,attempt,raw,formula,cfg,dataset_hash,execution_spec=None):
         # 72 inner evaluations + 4 nested outer + 4 subsequent forward.
         criteria.update(nested_protocol=PROTOCOL,planned_tests=maximum*(6*4*3+4+4),
                         portfolio_signal_correlation_max=.8,portfolio_trade_overlap_max=.5)
-        criteria['bootstrap_replicates']=min(20000,max(2000,math.ceil(criteria['planned_tests']/alpha*2)))
+        criteria['bootstrap_replicates']=min(bootstrap_cap,max(2000,math.ceil(criteria['planned_tests']/alpha*2)))
     if cfg.get('scientific_prefilter'):
         criteria['prefilter_bars']=int(cfg.get('prefilter_bars',15000))
         if not 500<=criteria['prefilter_bars']<=100000:raise ValueError('Invalid prefilter budget')
         # Count the two screening tests as well as every full regime/cost test.
         criteria['planned_tests']=maximum*((80 if cfg.get('nested_walkforward') else 40)+2)
-        criteria['bootstrap_replicates']=min(20000,max(2000,math.ceil(criteria['planned_tests']/alpha*2)))
+        criteria['bootstrap_replicates']=min(bootstrap_cap,max(2000,math.ceil(criteria['planned_tests']/alpha*2)))
     content={'schema':'4.1','hypothesis':hypothesis,'formula':formula,'formula_id':identity(formula),
              'dataset_hash':dataset_hash,'criteria':criteria,'seed':int(cfg.get('seed',42)),
              'execution_spec':execution_spec}

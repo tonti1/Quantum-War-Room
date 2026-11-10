@@ -26,6 +26,10 @@ INVALIDADA para el laboratorio B, sin borrar ni reemplazar sus archivos.
   seis variantes y validación posterior congelada. No selecciona fechas por PnL.
 - PF mínimo 1.20, DD de referencia 4%, PnL neto positivo, muestra, sensibilidad,
   incertidumbre y multiplicidad conservados. Prefiltros cuentan en el presupuesto.
+  Se amplió únicamente el presupuesto computacional Monte Carlo prerregistrado:
+  30 hipótesis planifican 2460 comparaciones y 98400 réplicas. El anterior cap
+  20000 no permitía resolver alfa=.05 en ese presupuesto. No se redujo alfa ni
+  se aumentó el número de hipótesis tras observar resultados.
 - Transporte común de worker.py: JSON, DSL seguro, contratos científicos, memoria
   TRAIN compacta y crítica solicitada a Gemini antes de responder. No código libre.
 - RPM/RPD conservadores configurables por modelo y reserva TPM por modelo. El
@@ -102,6 +106,17 @@ cuota reintentable. El equipo debe estar encendido. Tras reinicio usar resume co
 el mismo workspace/CAM; no se instaló una tarea programada ni un servicio.
 
 ## Verificación y límites
+
+La revisión 4c64e32 obtuvo 219 passed/1 skipped. Demo sintético A/B/C con pausa,
+reanudación y replay exacto. Lote NQ CAM-d22126ea8dd2: diez hipótesis A/B,
+cinco turnos C sin fuentes, veinte backtests, todas rechazadas por el prefiltro.
+Reanudación 11→15 ciclos conservando 16 manifiestos previos y veinte replays
+exactos; 368 originales comprobados sin cambios. No se ejecutó WFA histórico
+posterior porque ninguna superó el filtro económico. Resultados privados:
+audit/autonomia-nq-final/reports/CAM-d22126ea8dd2/.
+La revisión posterior cambia solo el presupuesto de simulaciones estadístico;
+no se reutiliza la validación histórica para escoger variantes. Los bundles
+anteriores se reproducen con su código exacto 4c64e32, no con otra versión.
 
 Resultados exactos de la revisión final en CONTINUAR_DESDE_AQUI.md y los logs
 locales audit/autonomy-*. Las pruebas no sustituyen una validación de fills reales.

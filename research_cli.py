@@ -52,6 +52,7 @@ def create(workspace,source=None,cycles=15,total_hypotheses=30,model='fixture',l
          'scientific_max_hypotheses':total_hypotheses,'reject_equivalent_hypotheses':True,
          'scientific_prefilter':True,'prefilter_bars':15000,'nested_walkforward':True,
          'scientific_cpu_seconds':600,'max_runtime_minutes':60,
+         'scientific_bootstrap_max_replicates':400000,
          'max_drawdown_strategy_pct':4.,'min_profit_factor':1.20,'min_trades_per_strategy':30,
          'point_value_per_lot':20.,'lot_step':1.,'max_lots':1.,'risk_per_trade_usd':125.,
          'spread_points':.25,'slippage_points':.25,'commission_roundtrip_usd_per_lot':5.,

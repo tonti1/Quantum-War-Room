@@ -81,3 +81,17 @@ def test_model_token_and_request_limits(monkeypatch):
     c=reserve('b',rpm=1,tpm=100,tokens=80)
     assert c['reserved_at']-b['reserved_at']>=60
     with pytest.raises(ValueError):reserve('a',tpm=100,tokens=101)
+
+
+def test_preregistered_resolution_supports_the_entire_search_budget():
+    from scientific_research import preregister,demo_hypothesis,uncertainty
+    from discovery_v4 import scientific_demo_specs
+    cfg={**core.DEFAULTS,'scientific_v42':True,'nested_walkforward':True,
+         'scientific_prefilter':True,'scientific_max_hypotheses':30,
+         'scientific_bootstrap_max_replicates':400000}
+    contract=preregister('resolution',1,demo_hypothesis(),scientific_demo_specs(1,'trend',[])['trend']['formula'],cfg,'resolution-dataset')
+    criteria=contract['criteria']
+    assert criteria['planned_tests']==2460
+    assert criteria['planned_tests']/(criteria['bootstrap_replicates']+1)<=criteria['alpha']
+    # More simulations must not turn negative evidence into acceptance.
+    assert not uncertainty([-1.]*40,criteria)['passed']
