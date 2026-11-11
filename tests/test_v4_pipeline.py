@@ -215,7 +215,9 @@ def test_v4_429_retry_is_bounded_and_counted(tmp_path,monkeypatch):
         def __exit__(self,*a):pass
         def generate_content(self,**kw):
             calls.append(1)
-            if len(calls)==1:raise RuntimeError('429 requests per minute')
+            if len(calls)==1:
+                from google.genai.errors import ClientError
+                raise ClientError(429,{'error':{'message':'requests per minute'}})
             return SimpleNamespace(text=json.dumps(discovery.demo_specs(1,'trend',[])))
     monkeypatch.setattr(genai,'Client',Client)
     monkeypatch.setenv('GEMINI_API_KEY','mock')

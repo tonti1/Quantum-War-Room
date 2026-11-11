@@ -67,7 +67,11 @@ def validate_specs(raw):
         clean['risk_multiplier']=float(multiplier)
         if (family=='breakout' and clean.get('mode')=='formula') or (family!='breakout' and clean.get('signal_kind')=='formula'):
             from symbolic_formulas import validate_formula
-            clean['formula']=validate_formula(spec.get('formula'))
+            from math_dsl import DSLValidationError
+            try:
+                clean['formula']=validate_formula(spec.get('formula'))
+            except DSLValidationError as exc:
+                raise DSLValidationError(exc.reason,'$.'+family+'.formula'+exc.path[1:],exc.operator) from None
         result[family] = clean
     if result['trend']['fast'] >= result['trend']['slow']:
         raise ValueError('EMA rápida debe ser menor que EMA lenta.')

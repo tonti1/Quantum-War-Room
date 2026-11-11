@@ -124,7 +124,11 @@ def test_real_worker_multicycle_mock_gemini_invalid_429_and_losses(tmp_path,monk
         def generate_content(self,**kw):
             calls.append(1)
             if len(calls)==1:return SimpleNamespace(text='{"unsafe":"rejected"}')
-            if len(calls)==2:raise RuntimeError('429 requests per minute retry in 0s')
+            if len(calls)==2:
+                # Model an actual HTTP rejection, not an ambiguous local error
+                # whose message merely contains the digits 429.
+                from google.genai.errors import ClientError
+                raise ClientError(429,{'error':{'message':'requests per minute retry in 0s'}})
             specs=demo_specs(1,'breakout',[])
             # A valid constant-zero signal is a losing/no-evidence hypothesis.
             specs['breakout']['formula']['expression']={'op':'const','value':0}

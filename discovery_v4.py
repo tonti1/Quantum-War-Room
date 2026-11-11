@@ -211,13 +211,15 @@ def run(job_id,generator=None):
                              'instrument':cfg.get('scientific_instrument','unspecified'),'frequency':cfg.get('scientific_frequency','infer from declared data requirements'),
                              'available_fields':['Open','High','Low','Close']},
                             paper_context=paper_context,shared_memory=(prior_train+lab_feedback)[-4:])
-                    try:specs=propose()
-                    except Exception:
-                        from campaign_checkpoints import claim_recovery
-                        cached=proposal_state(job_id,attempt)
-                        available=int(cfg.get('max_requests',1))-core.get_job(job_id)['requests']
-                        if stop() or not cached or cached['state']!='retryable' or available<=0 or not claim_recovery('v4-quota:'+job_id,str(attempt),limit=1):raise
-                        specs=propose()
+                    while True:
+                        try:
+                            specs=propose()
+                            break
+                        except Exception:
+                            from campaign_checkpoints import claim_recovery
+                            cached=proposal_state(job_id,attempt)
+                            available=int(cfg.get('max_requests',1))-core.get_job(job_id)['requests']
+                            if stop() or not cached or cached['state']!='retryable' or available<=0 or not claim_recovery('v4-quota:'+job_id,str(attempt),limit=2):raise
                 else:
                     from campaign_checkpoints import durable_proposal
                     specs=durable_proposal(job_id,attempt,lambda:generator(attempt,family,(prior_train+lab_feedback)[-4:]))
@@ -263,6 +265,7 @@ def run(job_id,generator=None):
                     core.update_job(job_id,status='PAUSADO',stage='V4 technical integrity review',error=str(exc)[:1000])
                     return feedback
                 result={'family':family,'proposal':specs,'approved_train':False,'reasons':[str(exc)],'scope':'TRAIN_ONLY_NOT_OOS'}
+                if getattr(exc,'diagnostic',None):result['proposal_diagnostic']=exc.diagnostic
                 result['training_dataset_sha256']=train_hash
                 result['laboratory']=laboratory
                 rejection_key=hashlib.sha256((train_hash+json.dumps(specs,sort_keys=True,default=str)+str(exc)).encode()).hexdigest()
