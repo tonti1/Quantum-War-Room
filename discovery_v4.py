@@ -207,7 +207,7 @@ def run(job_id,generator=None):
                             from paper_evidence import prompt_context
                             paper_context=prompt_context(cfg.get('scientific_source_ids',[]))
                         return worker.gemini_propose(job['model'],[],max(1,available),
-                            {'dsl_v4':True,'scientific_v41':scientific,'scientific_v42':bool(cfg.get('scientific_v42')),'laboratory':laboratory,'family':family,'scope':'TRAIN_ONLY',
+                            {'dsl_v4':True,'proposal_contract_version':cfg.get('proposal_contract_version',4),'scientific_v41':scientific,'scientific_v42':bool(cfg.get('scientific_v42')),'laboratory':laboratory,'family':family,'scope':'TRAIN_ONLY',
                              'instrument':cfg.get('scientific_instrument','unspecified'),'frequency':cfg.get('scientific_frequency','infer from declared data requirements'),
                              'available_fields':['Open','High','Low','Close']},
                             paper_context=paper_context,shared_memory=(prior_train+lab_feedback)[-4:])
@@ -225,6 +225,7 @@ def run(job_id,generator=None):
                     specs=durable_proposal(job_id,attempt,lambda:generator(attempt,family,(prior_train+lab_feedback)[-4:]))
                 hypothesis=specs.get('_research_notes',{}).get(family,{})
                 scientific_hypothesis=specs.get('_scientific_hypotheses',{}).get(family)
+                proposal_contract=specs.get('_proposal_contract')
                 specs=validate_specs(specs)
                 formula=validate(specs[family]['formula'])
                 if scientific:
@@ -250,6 +251,7 @@ def run(job_id,generator=None):
                                    'training_dataset_sha256':train_hash,'laboratory':laboratory})
                     remember('v4-science',key,result)
                 result={**result,'training_cache_key':key}
+                if proposal_contract:result['proposal_contract']=proposal_contract
                 if contract:
                     result={**result,'scientific_contract':contract,'hypothesis':contract['hypothesis']}
                     from scientific_research import finish

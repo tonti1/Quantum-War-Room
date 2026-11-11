@@ -14,7 +14,7 @@ import autonomous_campaign as campaign
 import discovery_v4 as discovery
 
 
-def demonstrate(destination,nested=False):
+def demonstrate(destination,nested=False,scientific_contract=False):
     destination=Path(destination).resolve();destination.mkdir(parents=True,exist_ok=False)
     core.DB=destination/'state.db';core.REPORTS=destination;core.DATA=destination
     core.initialize()
@@ -28,6 +28,7 @@ def demonstrate(destination,nested=False):
          'scientific_labs':True,'scientific_source_ids':[source_id],'allow_synthetic_sources':True,
          'scientific_max_hypotheses':3,'max_drawdown_strategy_pct':4}
     if nested:cfg.update(nested_walkforward=True,scientific_cpu_seconds=360)
+    if scientific_contract:cfg['proposal_contract_version']=5
     cid=campaign.new_campaign(data,cfg,'mock-no-api',max_cycles=3,batch_attempts=1,gemini_per_cycle=1)
     calls=[]
     class Client:
@@ -52,6 +53,12 @@ def demonstrate(destination,nested=False):
                 if lab=='C':hypothesis.update(hypothesis='Trailing lag-two covariance predicts next-open direction.',rationale='Original extrapolation from the selected synthetic covariance passage, not replication of a real paper.')
                 if lab=='C':hypothesis.update(origin='paper_extrapolation',sources=[source_id])
                 hypotheses[family]=hypothesis
+            if scientific_contract:
+                from scientific_proposal import POLICY
+                family={'A':'trend','B':'reversion','C':'breakout'}[lab]
+                return SimpleNamespace(text=json.dumps({'version':5,'research_lab':lab,
+                    'hypothesis':hypotheses[family],'formula':specs[family]['formula'],
+                    'execution_policy_id':POLICY}))
             return SimpleNamespace(text=json.dumps({**specs,'scientific_hypotheses':hypotheses}))
     def pause_after_first(identifier):
         # Demo reports remain inside the new destination, not the user's vault.
@@ -79,5 +86,6 @@ def demonstrate(destination,nested=False):
 if __name__=='__main__':
     parser=argparse.ArgumentParser();parser.add_argument('--demo',required=True,type=Path)
     parser.add_argument('--nested',action='store_true')
-    args=parser.parse_args();result=demonstrate(args.demo,args.nested)
+    parser.add_argument('--scientific-contract',action='store_true')
+    args=parser.parse_args();result=demonstrate(args.demo,args.nested,args.scientific_contract)
     print(json.dumps({k:v for k,v in result.items() if k!='monitor'}))

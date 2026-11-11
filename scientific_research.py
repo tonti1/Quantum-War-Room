@@ -7,6 +7,8 @@ import numpy as np
 import core
 from math_dsl import identity,validate
 
+TEXT_FIELDS={'mathematical_family','hypothesis','rationale','assumptions','failure_modes','data_requirements','frequency'}
+
 PROMPT='''V4.1 requires scientific_hypotheses keyed by the requested execution family.
 Each hypothesis must contain exactly: mathematical_family, hypothesis, rationale,
 assumptions, failure_modes, data_requirements, frequency, origin, sources.
@@ -19,7 +21,7 @@ Only TRAIN evidence may inform revision. Selection thresholds are fixed by Pytho
 
 
 def validate_hypothesis(raw,source_records=None):
-    fields={'mathematical_family','hypothesis','rationale','assumptions','failure_modes','data_requirements','frequency'}
+    fields=TEXT_FIELDS
     if not isinstance(raw,dict) or set(raw)!=fields|{'origin','sources'}:raise ValueError('Incomplete scientific hypothesis contract')
     if any(not isinstance(raw[k],str) or not raw[k].strip() or len(raw[k])>1500 for k in fields):raise ValueError('Invalid scientific hypothesis text')
     if raw['origin']=='original_agent' and raw['sources']==[]:pass

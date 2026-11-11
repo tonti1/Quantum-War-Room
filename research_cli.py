@@ -29,7 +29,7 @@ def configure(workspace):
     return workspace
 
 
-def create(workspace,source=None,cycles=15,total_hypotheses=30,model='fixture',limits=None,source_ids=None,single_request=False):
+def create(workspace,source=None,cycles=15,total_hypotheses=30,model='fixture',limits=None,source_ids=None,single_request=False,scientific_contract=False):
     if single_request and cycles!=1:raise ValueError('Single-request smoke requires --cycles 1')
     from experiment_nq_m1 import prepare
     workspace=Path(workspace).resolve()
@@ -60,6 +60,7 @@ def create(workspace,source=None,cycles=15,total_hypotheses=30,model='fixture',l
          'execution_mode':'legacy_cost','tick_size_points':.25,'max_loss_pct':4.,
          'respect_risk_headroom':True,'gemini_limits':{model:limits} if limits else {}}
     if single_request:cfg['gemini_max_attempts']=1
+    if scientific_contract:cfg['proposal_contract_version']=5
     # Freeze scientific policy across batches before any new job is created.
     policy=workspace/'research-policy.json'
     scientific_policy={k:v for k,v in cfg.items() if k not in ('gemini_limits','scientific_source_ids','gemini_max_attempts')}
@@ -168,10 +169,11 @@ def main(argv=None):
     p.add_argument('--allow-real-api',action='store_true')
     p.add_argument('--watch-hours',type=float,default=0)
     p.add_argument('--single-request',action='store_true',help='Persist a one-send smoke budget; no automatic retry')
+    p.add_argument('--scientific-contract',action='store_true',help='Use the V5 scientific-only proposal contract for a new campaign')
     a=p.parse_args(argv)
     if a.command=='create':
         print(create(a.workspace,a.source,a.cycles,a.total_hypotheses,a.model,
-                     json.loads(a.limits.read_text()) if a.limits else None,a.source_id,a.single_request));return
+                     json.loads(a.limits.read_text()) if a.limits else None,a.source_id,a.single_request,a.scientific_contract));return
     workspace=configure(a.workspace)
     import autonomous_campaign as campaign
     if a.command=='quota':
