@@ -102,7 +102,7 @@ def _gemini_propose(model, past, request_budget, market_context=None, paper_cont
     msg = (base_prompt+'\nDOCUMENTO ACADÉMICO, SOLO EL TEXTO DISPONIBLE; citar limitaciones: '+
            json.dumps(paper_summary,ensure_ascii=False)[:15000]+
            '\nDatos del mercado (solo segmento de DESARROLLO): '+
-           json.dumps(market_context or {},ensure_ascii=False)[:2500] +
+           json.dumps({k:v for k,v in (market_context or {}).items() if not v5 or k!='family'},ensure_ascii=False)[:2500] +
            '\nÚltimos experimentos de esta misión: '+json.dumps(past_brief,ensure_ascii=False)[:7000]+
            '\nMEMORIA DE INVESTIGACIONES ANTERIORES (SOLO DESARROLLO, NO optimizar con OOS): '+json.dumps(shared_memory or [],ensure_ascii=False)[:3500]+
            '\nRECHAZOS DE PROPUESTAS PREVIAS (SOLO DESARROLLO): '+json.dumps(failure_ledger(past),ensure_ascii=False)[:3500]+
@@ -202,7 +202,7 @@ def _gemini_propose(model, past, request_budget, market_context=None, paper_cont
         if v5:
             from scientific_proposal import ScientificProposal
             validated=ScientificProposal.parse(payload,market_context.get('laboratory'),
-                paper_context.get('reviewed_sources',[])).to_execution(market_context['family'])
+                paper_context.get('reviewed_sources',[])).to_generic_execution()
         else:validated=validate_specs(payload)
     except (ValueError,TypeError,KeyError) as exc:
         from math_dsl import DSLValidationError
@@ -216,7 +216,7 @@ def _gemini_propose(model, past, request_budget, market_context=None, paper_cont
     if job_for_quota!='manual':
         event(job_for_quota,'Proposal validation',json.dumps({**validation,'validation_state':'execution_validated'}))
     raw_notes=payload.get('research_notes',{})
-    if isinstance(raw_notes,dict):
+    if isinstance(raw_notes,dict) and not v5:
         validated['_research_notes']={}
         for family in FAMILIES:
             item=raw_notes.get(family,{})

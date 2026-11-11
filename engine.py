@@ -28,6 +28,28 @@ INT_KEYS = {'fast','slow','rsi_window','buy_under','exit_over','lookback'}
 def validate_specs(raw):
     if not isinstance(raw, dict):
         raise ValueError('La propuesta debe ser un objeto JSON.')
+    if any(not isinstance(k,str) for k in raw):raise ValueError('Specification keys must be strings')
+    if any(isinstance(k,str) and k.startswith('STR-') for k in raw):
+        import re
+        from math_dsl import validate
+        ids=[k for k in raw if not k.startswith('_')]
+        metadata={'_strategy_id','_scientific_hypotheses','_proposal_contract'}
+        if not 1<=len(ids)<=16 or set(raw)-set(ids)-metadata:
+            raise ValueError('Invalid generic strategy collection')
+        result={}
+        for identifier in sorted(ids):
+            if not re.fullmatch(r'STR-[a-f0-9]{64}',identifier):raise ValueError('Invalid strategy identifier')
+            spec=raw[identifier]
+            if not isinstance(spec,dict) or set(spec)!={'formula','sl_atr','tp_atr','risk_multiplier'}:
+                raise ValueError('Invalid generic execution specification')
+            clean={'formula':validate(spec['formula'])}
+            for key,(minimum,maximum) in {'sl_atr':(.6,4.),'tp_atr':(.8,6.),'risk_multiplier':(.25,1.)}.items():
+                value=spec[key]
+                if type(value) not in (int,float) or not math.isfinite(value) or not minimum<=value<=maximum:
+                    raise ValueError('Invalid generic execution parameter: '+key)
+                clean[key]=float(value)
+            result[identifier]=clean
+        return result
     result = {}
     for family in FAMILIES:
         spec = raw.get(family)
@@ -175,6 +197,9 @@ def indicators(df, specs):
     high, low = df['High'], df['Low']
     tr = pd.concat([high-low, (high-close.shift()).abs(), (low-close.shift()).abs()], axis=1).max(axis=1)
     atr = tr.rolling(14, min_periods=14).mean().shift(1) # vela previa, sin futuro
+    if all(k.startswith('STR-') for k in specs):
+        from math_dsl import signal
+        return {identifier:signal(df,spec['formula']) for identifier,spec in specs.items()},atr.to_numpy()
     f, s = specs['trend']['fast'], specs['trend']['slow']
     em_f = close.ewm(span=f, adjust=False).mean()
     em_s = close.ewm(span=s, adjust=False).mean()
@@ -252,8 +277,9 @@ def indicators(df, specs):
 
 def _backtest_impl(df, specs, cfg, active_families=None):
     specs = validate_specs(specs)
-    active_families=tuple(FAMILIES if active_families is None else active_families)
-    if not active_families or any(f not in FAMILIES for f in active_families):
+    strategy_ids=tuple(specs)
+    active_families=tuple(strategy_ids if active_families is None else active_families)
+    if not active_families or len(set(active_families))!=len(active_families) or any(f not in strategy_ids for f in active_families):
         raise ValueError('Familias activas inválidas')
     if len(df) < 200:
         raise ValueError('No hay suficientes barras para los indicadores.')
@@ -338,14 +364,15 @@ def _backtest_impl(df, specs, cfg, active_families=None):
             return pnl(pos,exit_from_quote(price,direction))
         return mark_pnl(pos,i,l[i] if direction>0 else h[i])
 
-    for i in range(max(105, max(int(specs['breakout']['lookback'])+3,50)), len(df)):
+    warmup=max(105,int(specs['breakout']['lookback'])+3) if 'breakout' in specs else 105
+    for i in range(warmup, len(df)):
         current_day = str(platform_day[i])
         if current_day != previous_day:
             previous_day = current_day
             day_base = max(balance, balance+sum(mark_pnl(p,i,o[i]) for p in active.values()))
             day_start_balance = balance
             per_day[current_day] = {'start':balance,'min_equity':balance,'end':balance,
-                                    'pnl_by_strategy':{k:0.0 for k in FAMILIES}}
+                                    'pnl_by_strategy':{k:0.0 for k in strategy_ids}}
         dayrec = per_day[current_day]
         last_bar_today = i+1 >= len(df) or platform_day[i+1] != platform_day[i]
         # Entradas se deciden con la vela ANTERIOR, ejecución al open actual.
@@ -505,7 +532,7 @@ def _backtest_impl(df, specs, cfg, active_families=None):
         'by_strategy':{},
         'bars_tested':len(curve_s),
     }
-    for family in FAMILIES:
+    for family in strategy_ids:
         family_trades=[t for t in trades if t['strategy']==family]
         values=[float(t['pnl']) for t in family_trades]
         wins=[v for v in values if v>0]
@@ -532,7 +559,7 @@ def _backtest_impl(df, specs, cfg, active_families=None):
                       **d['pnl_by_strategy']})
     ddf=pd.DataFrame(daily)
     if not ddf.empty and len(ddf)>3:
-        summary['daily_strategy_correlation'] = ddf[list(FAMILIES)].corr().round(3).where(lambda x: x.notna(), None).to_dict()
+        summary['daily_strategy_correlation'] = ddf[list(strategy_ids)].corr().round(3).where(lambda x: x.notna(), None).to_dict()
     else:
         summary['daily_strategy_correlation']={}
     return {'summary':summary,'trades':trades,'daily':daily,
@@ -699,7 +726,7 @@ def robustness(df, specs, cfg, active_families=None, all_families_required=False
     pf_min=float(cfg.get('min_profit_factor',1.20))
     dd_cap=float(cfg.get('max_drawdown_strategy_pct',5.0))
     every_family_viable=True
-    for family in (active_families if active_families is not None else FAMILIES):
+    for family in (active_families if active_families is not None else validate_specs(specs)):
         sb=b['by_strategy'][family];sa=a['by_strategy'][family]
         n=int(sb['trades'])
         pf=sb.get('profit_factor');pf_stress=sa.get('profit_factor')
@@ -716,7 +743,7 @@ def robustness(df, specs, cfg, active_families=None, all_families_required=False
         score-=10000
     return {'base':base,'adverse_summary':a,'score':round(score,2),
             'passes_screen':bool(b['total_pnl_usd']>0 and a['total_pnl_usd']>0 and
-                                  every_family_viable and (not all_families_required or active_families is not None and set(active_families)==set(FAMILIES))
+                                  every_family_viable and (not all_families_required or active_families is not None and set(active_families)==set(validate_specs(specs)))
                                   and dd<=dd_cap and count>=int(cfg['min_trades_dev'])
                                   and not b['status'].startswith('BRECHA')
                                   and not a['status'].startswith('BRECHA'))}
@@ -731,6 +758,7 @@ def backtest(df, specs, cfg, active_families=None):
     active=tuple(FAMILIES if active_families is None else active_families)
     job=os.environ.get('QWR_ACTIVE_JOB_ID')
     try:
+        if active_families is None:active=tuple(validate_specs(specs))
         # Every entry point (worker, supervisor and Vault) uses the same duration.
         if cfg.get('hold_minutes'):
             minutes=float(df.index.to_series().diff().dropna().dt.total_seconds().quantile(.10)/60)

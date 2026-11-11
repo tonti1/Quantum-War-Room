@@ -98,3 +98,11 @@ class ScientificProposal:
                             'formula':json.loads(self.formula_json),'sl_atr':1.7,'tp_atr':2.5})
         return {**validate_specs(specs),'_scientific_hypotheses':{slot:json.loads(self.hypothesis_json)},
                 '_proposal_contract':self.record()}
+
+    def to_generic_execution(self):
+        from engine import validate_specs
+        record=self.record()
+        identifier='STR-'+record['hypothesis_id'][4:]
+        specs={identifier:{'formula':json.loads(self.formula_json),'sl_atr':1.7,'tp_atr':2.5,'risk_multiplier':1.}}
+        return {**validate_specs(specs),'_strategy_id':identifier,
+                '_scientific_hypotheses':{identifier:json.loads(self.hypothesis_json)},'_proposal_contract':record}

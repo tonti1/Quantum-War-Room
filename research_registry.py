@@ -378,7 +378,10 @@ def compare_portfolio(candidate_ids):
         if minutes:df=resample_ohlc(df,minutes)
         pivot,_=split_by_sessions(df,.80)
         dev=df.iloc[:pivot]
-        specs={k:dict(v) for k,v in BASE_SPECS.items()}
+        generic=all(c['family'].startswith('STR-') for c in candidates)
+        if not generic and any(c['family'].startswith('STR-') for c in candidates):
+            raise ValueError('Mixed legacy/generic portfolio requires an explicit signal adapter')
+        specs={} if generic else {k:dict(v) for k,v in BASE_SPECS.items()}
         for c in candidates:specs[c['family']]=json.loads(c['specs_json'])
         res=backtest(dev,specs,cfg,active_families=tuple(c['family'] for c in candidates))
         summary=res['summary']

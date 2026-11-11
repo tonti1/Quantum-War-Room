@@ -223,6 +223,7 @@ def run(job_id,generator=None):
                 else:
                     from campaign_checkpoints import durable_proposal
                     specs=durable_proposal(job_id,attempt,lambda:generator(attempt,family,(prior_train+lab_feedback)[-4:]))
+                family=specs.get('_strategy_id',family)
                 hypothesis=specs.get('_research_notes',{}).get(family,{})
                 scientific_hypothesis=specs.get('_scientific_hypotheses',{}).get(family)
                 proposal_contract=specs.get('_proposal_contract')
