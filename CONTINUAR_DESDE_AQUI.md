@@ -1,3 +1,33 @@
+# Corrección Gemini + DSL / HTTP — cierre 2026-11-11
+
+Rama codex/gemini-503-recovery; código guardado en 93110ab. Base PR #9 sin fusionar.
+La campaña real CAM-4c9b9fee1eaa YA consumió la autorización previa: un envío,
+un ciclo, cero backtests, rechazo Unauthorized operator or fields. No reenviar.
+Su respuesta original no se conservó; inspección de SQLite en modo ro.
+El rechazo corresponde a una condición conjunta del DSL; no inventar el AST perdido.
+
+Ahora: contrato generado desde OPS/WINDOWS, ejemplos A/B/C, errores con ruta,
+operador y hash, checkpoint de rechazo trazable. 429 con ClientError realista,
+503 explícito reintentable acotado; RuntimeError genérico nunca autoriza resend.
+Mantener todos los límites científicos y el holdout sellado.
+
+Pruebas finales focalizadas: 38 passed en 227.44s, audit/dsl-final-focused.txt.
+Demo: audit/dsl-gemini-demo; CAM-d53b167ad9b4, A/B/C simulados, pausa/reanudación,
+replay exacto y holdout null; ninguna llamada real en esta corrección.
+Suite completa: 235 passed, 1 skipped, 0 failed, 1334.95s; audit/dsl-full-suite.txt.
+Conservación final: 368 originales y 14 archivos del smoke anterior intactos.
+Nueva campaña preparada SIN API: CAM-4ffdb1a113a9, audit/smoke-dsl-02, EN_COLA,
+cero solicitudes/ciclos, un envío máximo sin reintentos; falta autorización nueva.
+Informe: GEMINI_DSL_429.md. Publicar el borrador y verificar CI del SHA enviado; nunca fusionar.
+No incluir borrados ajenos, tradingBot.rar, audit/, datos ni SQLite.
+
+La siguiente campaña real ya está preparada con --single-request.
+No existe autorización para ejecutarla. Comando exacto en GEMINI_DSL_429.md.
+La autorización anterior ya fue consumida por el usuario.
+
+---
+## Registro anterior (supersedido por el estado de arriba)
+
 # Estado de entrega — autonomía cuantitativa, 2026-11-10
 
 Rama codex/auditoria-fills-nq, apilada sobre PR #8. No se fusionó ningún PR.
