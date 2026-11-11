@@ -70,7 +70,9 @@ durable_proposal('crashed',1,lambda:os._exit(23))
 
 
 def test_explicit_429_can_retry_without_replacing_result():
-    def rejection():raise RuntimeError('429 rate limit')
+    def rejection():
+        from campaign_checkpoints import ProviderResponseError
+        raise ProviderResponseError(429)
     with pytest.raises(RuntimeError):durable_proposal('j',1,rejection)
     assert proposal_state('j',1)['state']=='retryable'
     assert durable_proposal('j',1,lambda:{'ok':True})=={'ok':True}

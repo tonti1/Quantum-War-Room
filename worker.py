@@ -107,6 +107,7 @@ def _gemini_propose(model, past, request_budget, market_context=None, paper_cont
     if (market_context or {}).get('dsl_v4'):
         from math_dsl import PROMPT as DSL_PROMPT
         msg+='\n'+DSL_PROMPT
+        msg+='\nReturn all three required execution slots. Only the requested family needs a new formula and scientific_hypotheses entry; retain BASE_SPECS for other slots. Do not confuse laboratory A/B/C with the requested execution family. Keep hypothesis text concise within the output budget.'
     if (market_context or {}).get('scientific_v41'):
         from scientific_research import PROMPT as SCIENTIFIC_PROMPT
         msg+='\n'+SCIENTIFIC_PROMPT
@@ -121,6 +122,8 @@ def _gemini_propose(model, past, request_budget, market_context=None, paper_cont
     local_daily=min(450,max(1,int(os.environ.get('QWR_GEMINI_DAILY_LIMIT','450'))))
     job_config=json.loads((get_job(job_for_quota) or {}).get('config','{}')) if job_for_quota!='manual' else {}
     limits=job_config.get('gemini_limits',{}).get(model,{})
+    timeout_ms=int(limits.get('timeout_ms',60000))
+    if not 1000<=timeout_ms<=120000:raise ValueError('Invalid Gemini timeout budget')
     output_tokens=int(limits.get('max_output_tokens',1600))
     if not 1<=output_tokens<=8192:raise ValueError('Invalid Gemini output token budget')
     input_bytes=len(msg.encode('utf-8'))
@@ -151,27 +154,58 @@ def _gemini_propose(model, past, request_budget, market_context=None, paper_cont
         with connect() as db:
             db.execute('UPDATE jobs SET requests=requests+1,updated=? WHERE id=?',
                        (time.time(), job_for_quota))
+    started=time.monotonic()
+    def diagnostic(outcome,code=None,error_class=None,response_chars=None):
+        if job_for_quota=='manual':return
+        import hashlib
+        from importlib.metadata import version
+        record={'outcome':outcome,'http_status':code,'error_class':error_class,
+                'model':model,'sdk':version('google-genai'),'sdk_attempts':1,
+                'prompt_bytes':input_bytes,'prompt_sha256':hashlib.sha256(msg.encode()).hexdigest(),
+                'response_mime_type':'application/json','response_schema':False,
+                'max_output_tokens':output_tokens,'timeout_ms':timeout_ms,
+                'elapsed_seconds':round(time.monotonic()-started,3),'response_chars':response_chars}
+        event(job_for_quota,'Gemini transport',json.dumps(record,sort_keys=True))
     try:
         # Disable hidden SDK retries: every send must reserve its own shared slot.
-        with genai.Client(api_key=key, http_options={'timeout':60000,
+        with genai.Client(api_key=key, http_options={'timeout':timeout_ms,
                           'retry_options':{'attempts':1}}) as client:
             resp = client.models.generate_content(model=model, contents=msg,
                   config={'response_mime_type':'application/json','temperature':0.4,'max_output_tokens':output_tokens})
     except Exception as exc:
-        if '429' in str(exc) or 'resource_exhausted' in str(exc).lower():note_rate_limit(exc)
-        raise
-    response_text = (resp.text or '').strip()
-    if os.environ.get('QWR_ACTIVE_JOB_ID'):
-        from research_memory import record_gemini_exchange
-        record_gemini_exchange(os.environ['QWR_ACTIVE_JOB_ID'],model,msg,response_text,
-                               attempt=os.environ.get('QWR_CURRENT_ATTEMPT'))
+        from google.genai.errors import APIError
+        from campaign_checkpoints import ProviderResponseError
+        if isinstance(exc,APIError):
+            code=int(exc.code)
+            diagnostic('provider_error',code,type(exc).__name__)
+            if code==429:note_rate_limit(exc)
+            detail=str(exc).lower()
+            minute_quota=code==429 and any(x in detail for x in ('per minute','perminute','requests per minute')) and not any(x in detail for x in ('per day','perday','daily quota'))
+            raise ProviderResponseError(code,minute_quota=minute_quota) from None
+        diagnostic('unknown',error_class=type(exc).__name__)
+        raise RuntimeError('Gemini transport outcome unknown; automatic resend disabled') from None
+    response_raw = resp.text or ''
+    response_text = response_raw.strip()
+    diagnostic('response_received',response_chars=len(response_text))
     from campaign_checkpoints import InvalidProposal
+    import hashlib
+    validation={'laboratory':(market_context or {}).get('laboratory'),
+                'schema_version':4 if (market_context or {}).get('dsl_v4') else 'legacy',
+                'response_sha256':hashlib.sha256(response_raw.encode()).hexdigest()}
     try:
         if not response_text:raise ValueError('Gemini devolvió una respuesta vacía.')
         payload=json.loads(response_text)
         validated=validate_specs(payload)
     except (ValueError,TypeError,KeyError) as exc:
-        raise InvalidProposal(str(exc)) from exc
+        from math_dsl import DSLValidationError
+        detail={**validation,'validation_state':'rejected','error_type':type(exc).__name__,
+                'field_path':getattr(exc,'path','$'),'operator':getattr(exc,'operator',None),
+                'reason':str(exc) if isinstance(exc,DSLValidationError) else
+                         ('Malformed JSON' if isinstance(exc,json.JSONDecodeError) else 'Invalid execution specification')}
+        if job_for_quota!='manual':event(job_for_quota,'Proposal validation',json.dumps(detail,sort_keys=True))
+        raise InvalidProposal(detail['reason'],detail) from None
+    if job_for_quota!='manual':
+        event(job_for_quota,'Proposal validation',json.dumps({**validation,'validation_state':'execution_validated'}))
     raw_notes=payload.get('research_notes',{})
     if isinstance(raw_notes,dict):
         validated['_research_notes']={}
@@ -793,8 +827,7 @@ def _run(job_id):
                     specs=gemini_propose(model,existing,int(cfg['max_requests'])-used_requests+1,market_context,paper,shared_memory)
                 except Exception as first_error:
                     msg=str(first_error)
-                    rpm=('429' in msg and any(x in msg.lower() for x in
-                           ('per minute','perminute','requests per minute')))
+                    rpm=getattr(first_error,'minute_quota',False)
                     if not rpm or used_requests>=int(cfg['max_requests']):
                         raise
                     # Honor retry interval in API response; NEVER retry daily-quota errors.

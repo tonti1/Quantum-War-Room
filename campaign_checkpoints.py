@@ -1,15 +1,27 @@
 """Durable operation boundaries. Unknown external outcomes fail closed."""
 import json
 import time
+import random
 from core import connect
 
 
 class InvalidProposal(ValueError):
     """A response was received, but failed the audited proposal schema."""
+    def __init__(self,message,diagnostic=None):
+        self.diagnostic=diagnostic or {}
+        super().__init__(message)
 
 
 class ProposalNotSent(InterruptedError):
     """Cancellation inside the local quota wait, before provider dispatch."""
+
+
+class ProviderResponseError(RuntimeError):
+    """An explicit HTTP error response, without private provider error text."""
+    def __init__(self,code,*,minute_quota=False):
+        self.code=int(code)
+        self.minute_quota=bool(minute_quota)
+        super().__init__(f'Gemini HTTP {self.code}')
 
 
 def claim_recovery(cid,job_id,limit=2):
@@ -51,31 +63,51 @@ def proposal_state(job_id, attempt):
 
 def durable_proposal(job_id, attempt, callback):
     operation='proposal:'+str(attempt)
+    from core import get_job
+    job=get_job(job_id) or {}
+    cfg=json.loads(job.get('config','{}'))
+    maximum=max(1,min(3,int(cfg.get('gemini_max_attempts',3))))
+    previous=proposal_state(job_id,attempt) or {}
+    while previous.get('state')=='retryable' and time.time()<previous.get('not_before',0):
+        import os
+        if (get_job(job_id) or {}).get('stop_requested') or time.monotonic()>=float(os.environ.get('QWR_JOB_DEADLINE','inf')):
+            raise ProposalNotSent('Retry wait interrupted before dispatch')
+        time.sleep(min(1.,max(.01,previous['not_before']-time.time())))
     with connect() as db:
         db.execute('BEGIN IMMEDIATE')
         row=db.execute('SELECT result_json FROM durable_checkpoints WHERE scope=? AND operation=?',(job_id,operation)).fetchone()
         if row:
             previous=json.loads(row[0])
             if previous['state']=='completed':return previous['specs']
-            if previous['state']=='rejected':raise InvalidProposal(previous['reason'])
+            if previous['state']=='rejected':raise InvalidProposal(previous['reason'],previous.get('diagnostic'))
+            if previous['state']=='failed':raise RuntimeError('Gemini explicit failure; retry budget exhausted or non-retryable response')
             if previous['state']!='retryable':
                 raise RuntimeError('Gemini outcome unknown: refusing automatic resend; manual reconciliation required')
+        sends=int(previous.get('sends',0))
+        if sends>=maximum:raise RuntimeError('Gemini retry budget exhausted')
         db.execute('INSERT INTO durable_checkpoints VALUES(?,?,?,?) ON CONFLICT(scope,operation) DO UPDATE SET result_json=excluded.result_json',
-                   (job_id,operation,json.dumps({'state':'started'}),time.time()))
+                   (job_id,operation,json.dumps({'state':'started','sends':sends+1}),time.time()))
     try:
         specs=callback()
     except Exception as exc:
         if isinstance(exc,InvalidProposal):
             with connect() as db:
                 db.execute('UPDATE durable_checkpoints SET result_json=? WHERE scope=? AND operation=?',
-                           (json.dumps({'state':'rejected','reason':str(exc)[:1200]}),job_id,operation))
+                           (json.dumps({'state':'rejected','sends':sends+1,'reason':str(exc)[:1200],
+                                        'diagnostic':exc.diagnostic}),job_id,operation))
         # Only an explicit provider rejection is safe to retry automatically.
-        elif isinstance(exc,ProposalNotSent) or '429' in str(exc):
+        elif isinstance(exc,(ProposalNotSent,ProviderResponseError)):
+            sent=not isinstance(exc,ProposalNotSent)
+            used=sends+int(sent)
+            code=getattr(exc,'code',None)
+            retryable=not sent or (code in (429,503) and used<maximum)
+            delay=min(60.,2.**max(1,used))+random.uniform(0,1) if sent and retryable else 0.
             with connect() as db:
                 db.execute('UPDATE durable_checkpoints SET result_json=? WHERE scope=? AND operation=?',
-                           (json.dumps({'state':'retryable'}),job_id,operation))
+                           (json.dumps({'state':'retryable' if retryable else 'failed','sends':used,
+                                        'http_status':code,'not_before':time.time()+delay}),job_id,operation))
         raise
     with connect() as db:
         db.execute('UPDATE durable_checkpoints SET result_json=? WHERE scope=? AND operation=?',
-                   (json.dumps({'state':'completed','specs':specs}),job_id,operation))
+                   (json.dumps({'state':'completed','sends':sends+1,'specs':specs}),job_id,operation))
     return specs

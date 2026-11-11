@@ -29,7 +29,8 @@ def configure(workspace):
     return workspace
 
 
-def create(workspace,source=None,cycles=15,total_hypotheses=30,model='fixture',limits=None,source_ids=None):
+def create(workspace,source=None,cycles=15,total_hypotheses=30,model='fixture',limits=None,source_ids=None,single_request=False):
+    if single_request and cycles!=1:raise ValueError('Single-request smoke requires --cycles 1')
     from experiment_nq_m1 import prepare
     workspace=Path(workspace).resolve()
     if not workspace.exists():
@@ -58,15 +59,16 @@ def create(workspace,source=None,cycles=15,total_hypotheses=30,model='fixture',l
          'spread_points':.25,'slippage_points':.25,'commission_roundtrip_usd_per_lot':5.,
          'execution_mode':'legacy_cost','tick_size_points':.25,'max_loss_pct':4.,
          'respect_risk_headroom':True,'gemini_limits':{model:limits} if limits else {}}
+    if single_request:cfg['gemini_max_attempts']=1
     # Freeze scientific policy across batches before any new job is created.
     policy=workspace/'research-policy.json'
-    scientific_policy={k:v for k,v in cfg.items() if k not in ('gemini_limits','scientific_source_ids')}
+    scientific_policy={k:v for k,v in cfg.items() if k not in ('gemini_limits','scientific_source_ids','gemini_max_attempts')}
     if policy.exists() and json.loads(policy.read_text())!=scientific_policy:
         raise ValueError('Workspace scientific policy is immutable; do not reset budget after results')
     policy.write_text(json.dumps(scientific_policy,indent=2),encoding='utf-8')
     import autonomous_campaign as campaign
     return campaign.new_campaign(data,cfg,model,max_cycles=cycles,batch_attempts=1,
-        max_requests=int((limits or {}).get('rpd',450)),gemini_per_cycle=1 if model=='fixture' else 3,runtime_minutes=60)
+        max_requests=int((limits or {}).get('rpd',450)),gemini_per_cycle=1 if model=='fixture' or single_request else 3,runtime_minutes=60)
 
 
 @contextmanager
@@ -165,10 +167,11 @@ def main(argv=None):
     p.add_argument('--limits',type=Path);p.add_argument('--source-id',action='append',default=[])
     p.add_argument('--allow-real-api',action='store_true')
     p.add_argument('--watch-hours',type=float,default=0)
+    p.add_argument('--single-request',action='store_true',help='Persist a one-send smoke budget; no automatic retry')
     a=p.parse_args(argv)
     if a.command=='create':
         print(create(a.workspace,a.source,a.cycles,a.total_hypotheses,a.model,
-                     json.loads(a.limits.read_text()) if a.limits else None,a.source_id));return
+                     json.loads(a.limits.read_text()) if a.limits else None,a.source_id,a.single_request));return
     workspace=configure(a.workspace)
     import autonomous_campaign as campaign
     if a.command=='quota':
