@@ -13,6 +13,23 @@ from scientific_research import demo_hypothesis
 from scientific_proposal import ScientificProposal,ProposalContractError,POLICY
 
 
+def test_pytest_collection_is_offline(tmp_path):
+    import os
+    import subprocess
+    import sys
+    from pathlib import Path
+    env=dict(os.environ)
+    env.pop('QWR_OFFLINE',None)
+    env.pop('GEMINI_API_KEY',None)
+    env['PYTHONPATH']=str(Path(__file__).resolve().parents[1])
+    script=("import dotenv\ndef forbidden(*a,**k): raise AssertionError('dotenv read during collection')\n"
+            "dotenv.load_dotenv=forbidden\nimport core\nfrom pathlib import Path\n"
+            f"core.DB=Path({str(tmp_path/'isolated-child.db')!r})\n"
+            "import conftest\nimport worker\nimport os\nassert os.environ['QWR_OFFLINE']=='1'\n")
+    result=subprocess.run([sys.executable,'-c',script],cwd=tmp_path,env=env,capture_output=True,text=True,timeout=30)
+    assert result.returncode==0,result.stderr
+
+
 def proposal(lab='A',source=None):
     hypothesis=demo_hypothesis()
     if lab=='C':hypothesis.update(origin='paper_extrapolation',sources=[source])
