@@ -50,6 +50,11 @@ def demonstrate(destination,nested=False,scientific_contract=False):
                 hypothesis=proposal['_scientific_hypotheses'][family]
                 hypothesis.update(mathematical_family={'A':'conditional_serial_dependence','B':'standardized_return_surprise','C':'lag_covariance_extrapolation'}[lab])
                 if lab=='B':hypothesis.update(hypothesis='A standardized two-bar return surprise predicts continuation at the next open.',rationale='Normalize a causal return by its trailing empirical distribution; test whether shocks persist after costs.')
+                if lab=='B' and scientific_contract:
+                    from research_fixtures import scientific_proposals
+                    example=scientific_proposals()['B'][0]
+                    specs[family]['formula']=example['formula']
+                    hypothesis=example['hypothesis']
                 if lab=='C':hypothesis.update(hypothesis='Trailing lag-two covariance predicts next-open direction.',rationale='Original extrapolation from the selected synthetic covariance passage, not replication of a real paper.')
                 if lab=='C':hypothesis.update(origin='paper_extrapolation',sources=[source_id])
                 hypotheses[family]=hypothesis

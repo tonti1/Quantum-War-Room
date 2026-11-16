@@ -7,8 +7,27 @@ import pandas as pd
 
 OPS={'add':2,'sub':2,'mul':2,'div':2,'gt':2,'lt':2,'and':2,'or':2,
      'abs':1,'neg':1,'log':1,'sqrt':1,'lag':1,'diff':1,'return':1,
-     'mean':1,'std':1,'ema':1,'min':1,'max':1,'zscore':1,'cov':2,'corr':2}
-WINDOWS={'lag','diff','return','mean','std','ema','min','max','zscore','cov','corr'}
+     'mean':1,'std':1,'ema':1,'min':1,'max':1,'zscore':1,'cov':2,'corr':2,'sign_entropy':1}
+WINDOWS={'lag','diff','return','mean','std','ema','min','max','zscore','cov','corr','sign_entropy'}
+
+
+def operator_registry():
+    """Audited descriptors, not a dynamic plug-in or generated-code registry."""
+    domains={'log':'input > 0','sqrt':'input >= 0','div':'abs(denominator) > 1e-12',
+             'return':'abs(lagged input) > 1e-12','corr':'positive trailing variances',
+             'zscore':'positive trailing standard deviation',
+             'sign_entropy':'finite numeric input; three fixed symbols: negative, zero, positive'}
+    return {op:{'name':op,'arity':arity,
+                'input_types':['bool' if op in ('and','or') else 'number']*arity,
+                'output_type':'bool' if op in ('gt','lt','and','or') else 'number',
+                'domain':domains.get(op,'boolean operands' if op in ('and','or') else 'finite numeric operands'),
+                'window':[2 if op in ('cov','corr','sign_entropy') else 1,256] if op in WINDOWS else None,
+                'causality':'current and past bars only; no centered or future windows',
+                'required_data':'only the validated child expressions and OHLC leaves',
+                'complexity':'O(N) vectorized; bounded trailing window' if op in WINDOWS else 'O(N) vectorized',
+                'invalid_domain':'NaN score; never an entry signal',
+                'output_range':[0,1] if op=='sign_entropy' else None}
+            for op,arity in sorted(OPS.items())}
 
 
 class DSLValidationError(ValueError):
@@ -52,6 +71,7 @@ def validate(formula):
             w=node['window']
             if type(w) is not int or not 1<=w<=256:raise DSLValidationError('Noncausal or excessive window',path+'.window',op)
             if op in ('cov','corr') and w<2:raise DSLValidationError('Covariance needs at least two observations',path+'.window',op)
+            if op=='sign_entropy' and w<2:raise DSLValidationError('Entropy needs at least two observations',path+'.window',op)
             result['window']=w
         if op in ('add','mul','and','or'):result['args'].sort(key=lambda n:json.dumps(n,sort_keys=True))
         return result,'bool' if op in ('gt','lt','and','or') else 'number'
@@ -96,6 +116,14 @@ def evaluate(frame,formula):
             elif op=='cov':out=a.rolling(node['window'],min_periods=node['window']).cov(b)
             elif op=='corr':out=a.rolling(node['window'],min_periods=node['window']).corr(b).replace([np.inf,-np.inf],np.nan).clip(-1,1)
             elif op=='ema':out=a.ewm(span=node['window'],adjust=False,min_periods=node['window']).mean()
+            elif op=='sign_entropy':
+                # Empirical Shannon entropy of three fixed signs, normalized by
+                # log(3). Missing observations never become a fourth category.
+                window=node['window'];out=pd.Series(0.,index=a.index)
+                for symbol in (-1,0,1):
+                    p=(np.sign(a)==symbol).astype(float).where(a.notna()).rolling(window,min_periods=window).mean()
+                    out-= (p*np.log(p.where(p>0))).fillna(0.)
+                out=(out/np.log(3.)).clip(0,1).where(a.rolling(window,min_periods=window).count()==window)
             else:
                 rolling=a.rolling(node['window'],min_periods=node['window'])
                 if op=='zscore':out=(a-rolling.mean())/rolling.std().where(rolling.std()>1e-12)
@@ -114,14 +142,18 @@ def signal(frame,formula):
 
 def generation_contract():
     """Generated from the same allowlist used by validate; no executable code."""
+    registry=operator_registry()
     return {'version':4,'formula_fields':['version','expression','threshold'],
             'threshold':{'minimum':.01,'maximum':10},
             'leaves':{'field':{'fields':['op','name'],'names':['Open','High','Low','Close']},
                       'const':{'fields':['op','value'],'finite_abs_max':1000000}},
             'operators':{op:{'fields':['op','args','window'] if op in WINDOWS else ['op','args'],
-                             'arity':arity,**({'window':[2 if op in ('cov','corr') else 1,256]} if op in WINDOWS else {})}
+                             'arity':arity,'inputs':registry[op]['input_types'],'output':registry[op]['output_type'],
+                             'domain':registry[op]['domain'],
+                             **({'window':registry[op]['window']} if op in WINDOWS else {})}
                          for op,arity in sorted(OPS.items())},
-            'max_nodes':64,'max_depth':10}
+            'max_nodes':64,'max_depth':10,'registry_revision':'4.1-sign-entropy',
+            'sign_entropy_definition':'-sum(p*log(p))/log(3) over trailing negative/zero/positive input counts; minimum complete window; no predictive claim'}
 
 
 def syntax_examples():

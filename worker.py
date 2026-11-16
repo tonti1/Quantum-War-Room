@@ -198,19 +198,25 @@ def _gemini_propose(model, past, request_budget, market_context=None, paper_cont
                 'response_sha256':hashlib.sha256(response_raw.encode()).hexdigest()}
     try:
         if not response_text:raise ValueError('Gemini devolvió una respuesta vacía.')
+        if len(response_raw.encode())>128000:
+            from math_dsl import DSLValidationError
+            raise DSLValidationError('Response exceeds local byte limit','$')
         payload=json.loads(response_text)
         if v5:
             from scientific_proposal import ScientificProposal
             validated=ScientificProposal.parse(payload,market_context.get('laboratory'),
                 paper_context.get('reviewed_sources',[])).to_generic_execution()
         else:validated=validate_specs(payload)
-    except (ValueError,TypeError,KeyError) as exc:
+    except (ValueError,TypeError,KeyError,RecursionError) as exc:
         from math_dsl import DSLValidationError
         detail={**validation,'validation_state':'rejected','error_type':type(exc).__name__,
                 'field_path':getattr(exc,'path','$'),'operator':getattr(exc,'operator',None),
                 'expected':getattr(exc,'expected',None),
                 'reason':str(exc) if isinstance(exc,DSLValidationError) else
                          ('Malformed JSON' if isinstance(exc,json.JSONDecodeError) else 'Invalid execution specification')}
+        if v5 and getattr(exc,'reason',None)=='UNSUPPORTED_OPERATOR' and job_for_quota!='manual':
+            from scientific_proposal import store_pending_operator
+            detail['pending_operator_id']=store_pending_operator(payload,dict(detail),job_for_quota)
         if job_for_quota!='manual':event(job_for_quota,'Proposal validation',json.dumps(detail,sort_keys=True))
         raise InvalidProposal(detail['reason'],detail) from None
     if job_for_quota!='manual':

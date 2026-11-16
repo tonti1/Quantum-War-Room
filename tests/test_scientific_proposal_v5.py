@@ -131,3 +131,60 @@ def test_v5_missing_field_diagnostic_survives_rejected_checkpoint(monkeypatch):
     diagnostic=proposal_state(job,1)['diagnostic']
     assert len(calls)==1 and diagnostic['schema_version']==5
     assert diagnostic['field_path']=='$.formula' and diagnostic['expected']
+
+
+def test_unknown_operator_archived_as_unexecutable_pending_review(monkeypatch):
+    from google import genai
+    import worker
+    from lab_runtime import job_context
+    from campaign_checkpoints import InvalidProposal,proposal_state
+    raw=proposal();raw['formula']['expression']={'op':'unimplemented_model','args':[{'op':'field','name':'Close'}]}
+    calls=[]
+    class Client:
+        def __init__(self,**kw):self.models=self
+        def __enter__(self):return self
+        def __exit__(self,*args):pass
+        def generate_content(self,**kw):calls.append(1);return SimpleNamespace(text=json.dumps(raw))
+    monkeypatch.setattr(genai,'Client',Client);monkeypatch.setenv('GEMINI_API_KEY','fixture')
+    job=core.new_job('unused',core.DEFAULTS,'mock')
+    with job_context(job):
+        monkeypatch.setenv('QWR_CURRENT_ATTEMPT','1')
+        for _ in range(2):
+            with pytest.raises(InvalidProposal,match='UNSUPPORTED_OPERATOR'):
+                worker.gemini_propose('mock',[],1,{'proposal_contract_version':5,'laboratory':'A','family':'trend'})
+    diagnostic=proposal_state(job,1)['diagnostic']
+    with core.connect() as db:
+        rows=db.execute("select result_json from durable_checkpoints where scope='v5-pending-operators'").fetchall()
+        assert db.execute('select count(*) from experiment_manifests').fetchone()[0]==0
+    record=json.loads(rows[0][0])
+    assert len(rows)==len(calls)==1 and record['proposal']==raw
+    assert record['status']=='PENDING_AUDITED_IMPLEMENTATION' and record['executable'] is False
+    assert diagnostic['pending_operator_id']==record['proposal_sha256']
+
+
+@pytest.mark.parametrize('response,reason',[
+    (' ' * 128001 + '{}','Response exceeds local byte limit'),
+    # JSON recursion limits vary with the host: either parsing or the root
+    # object contract must reject this response, never leave an unknown send.
+    ('[' * 2000 + '0' + ']' * 2000,'Invalid execution specification|Proposal must be an object'),
+])
+def test_oversized_or_deep_response_is_terminal_rejection(monkeypatch,response,reason):
+    from google import genai
+    import worker
+    from lab_runtime import job_context
+    from campaign_checkpoints import InvalidProposal,proposal_state
+    calls=[]
+    class Client:
+        def __init__(self,**kw):self.models=self
+        def __enter__(self):return self
+        def __exit__(self,*args):pass
+        def generate_content(self,**kw):calls.append(1);return SimpleNamespace(text=response)
+    monkeypatch.setattr(genai,'Client',Client);monkeypatch.setenv('GEMINI_API_KEY','fixture')
+    job=core.new_job('unused',core.DEFAULTS,'mock')
+    with job_context(job):
+        monkeypatch.setenv('QWR_CURRENT_ATTEMPT','1')
+        for _ in range(2):
+            with pytest.raises(InvalidProposal,match=reason):
+                worker.gemini_propose('mock',[],1,{'proposal_contract_version':5,'laboratory':'A'})
+    assert len(calls)==1
+    assert proposal_state(job,1)['diagnostic']['validation_state']=='rejected'

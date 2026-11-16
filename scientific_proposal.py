@@ -42,6 +42,22 @@ def generation_prompt():
             'No arbitrary code, invented operators or citations. Use TRAIN feedback only.')
 
 
+def store_pending_operator(raw,diagnostic,job):
+    """Archive an unexecutable proposal for human/audited implementation, never eval it."""
+    import time
+    import core
+    try:encoded=json.dumps(raw,sort_keys=True,allow_nan=False)
+    except (ValueError,TypeError,RecursionError):return None
+    if len(encoded.encode())>128000:return None
+    identifier=hashlib.sha256(encoded.encode()).hexdigest()
+    record={'status':'PENDING_AUDITED_IMPLEMENTATION','executable':False,'job_id':job,
+            'proposal':raw,'diagnostic':diagnostic,'proposal_sha256':identifier}
+    with core.connect() as db:
+        db.execute('INSERT OR IGNORE INTO durable_checkpoints VALUES(?,?,?,?)',
+                   ('v5-pending-operators',identifier,json.dumps(record,allow_nan=False),time.time()))
+    return identifier
+
+
 @dataclass(frozen=True)
 class ScientificProposal:
     """Canonical JSON fields preserve the exact validated science, without mutable dicts."""
