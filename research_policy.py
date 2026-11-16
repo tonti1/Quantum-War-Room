@@ -41,6 +41,13 @@ def plan(cfg):
             score+=value['score']
         queues[kind].append({**item,'priority_score':score})
     for queue in queues.values():queue.sort(key=lambda item:(-item['priority_score'],item['question']))
+    source_ids=cfg.get('scientific_source_ids',[])
+    if not isinstance(source_ids,list) or len(source_ids)>3:raise ValueError('Select at most three reviewed sources')
+    source_scores={}
+    if source_ids:
+        from paper_evidence import evidence
+        source_scores={r['source_id']:r.get('scientific_assessment',{}).get('score',0) for r in evidence(source_ids)}
+    ranked_sources=sorted(source_scores,key=lambda s:(-source_scores[s],s))
     used=[0,0,0];tasks=[];original=0
     for n in range(total):
         i=max((i for i in range(3) if used[i]<counts[i]),key=lambda i:((n+1)*counts[i]/total-used[i],-i))
@@ -52,9 +59,12 @@ def plan(cfg):
             'ratings':{},'priority_score':0}
         lab=('A' if original%2==0 else 'B') if kind=='original' else 'C'
         if kind=='original':original+=1
-        tasks.append({**task,'laboratory':lab,'index':n,'evidence_scope':'TRAIN_OR_PREREGISTERED_ONLY'})
+        sources=[ranked_sources[number%len(ranked_sources)]] if ranked_sources and kind!='original' else []
+        tasks.append({**task,'laboratory':lab,'index':n,'source_ids':sources,
+                      'academic_priority':source_scores[sources[0]] if sources else 0,
+                      'evidence_scope':'TRAIN_OR_PREREGISTERED_ONLY'})
     return {'version':1,'policy':'ROBUST_EDGE_FIRST','weights':weights,'counts':dict(zip(KINDS,counts)),
-            'source_ids':cfg.get('scientific_source_ids',[]),'tasks':tasks}
+            'source_ids':source_ids,'source_scores':source_scores,'tasks':tasks}
 
 
 def claim(cfg,dataset_hash,job,attempt):

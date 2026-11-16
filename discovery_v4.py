@@ -212,12 +212,12 @@ def run(job_id,generator=None):
                         paper_context=None
                         if cfg.get('scientific_v42'):
                             from paper_evidence import prompt_context
-                            paper_context=prompt_context(cfg.get('scientific_source_ids',[]))
+                            paper_context=prompt_context(research_task['source_ids'] if research_task else cfg.get('scientific_source_ids',[]))
                         return worker.gemini_propose(job['model'],[],max(1,available),
                             {'dsl_v4':True,'proposal_contract_version':cfg.get('proposal_contract_version',4),'scientific_v41':scientific,'scientific_v42':bool(cfg.get('scientific_v42')),'laboratory':laboratory,'family':family,'scope':'TRAIN_ONLY',
                              'instrument':cfg.get('scientific_instrument','unspecified'),'frequency':cfg.get('scientific_frequency','infer from declared data requirements'),
                              'available_fields':['Open','High','Low','Close'],
-                             **({'research_task':research_task} if research_task else {})},
+                             **({'research_task':{k:research_task[k] for k in ('kind','question','index','plan_sha256')}} if research_task else {})},
                             paper_context=paper_context,shared_memory=(prior_train+lab_feedback)[-4:])
                     while True:
                         try:

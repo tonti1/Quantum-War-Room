@@ -58,3 +58,27 @@ def discover(kind,query,limit=2,with_full_text=False,loader=None,pdf_loader=None
         if with_full_text and kind=='arxiv':identifier=full_text(identifier,pdf_loader)
         results.append(identifier)
     return results
+
+
+def paper_request(request):
+    """Explicit bounded actions in the existing isolated research workspace."""
+    if not isinstance(request,dict):raise ValueError('Paper request must be an object')
+    action=request.get('action')
+    fields={'search':{'action','provider','query','limit','full_text'},
+            'import':{'action','provider','identifier'},
+            'review':{'action','source_id','passage','methodology','limitations','reviewer'},
+            'attach':{'action','source_id','pdf','identity_attested'},
+            'assess':{'action','source_id','assessment'},
+            'overlap':{'action','source_id','start','end'}}
+    if action not in fields or set(request)!=fields[action]:raise ValueError('Unknown or incomplete scholarly action')
+    if action=='search':
+        if type(request['full_text']) is not bool:raise ValueError('full_text must be boolean')
+        return discover(request['provider'],request['query'],request['limit'],request['full_text'])
+    if action=='import':return papers.import_identifier(request['provider'],request['identifier'])
+    if action=='review':return papers.examine(request['source_id'],request['passage'],request['methodology'],request['limitations'],request['reviewer'])
+    if action=='attach':
+        if request['identity_attested'] is not True:raise ValueError('Explicit PDF identity attestation required')
+        return papers.attach_pdf(request['source_id'],request['pdf'],True)
+    from paper_assessment import assess,overlap
+    if action=='assess':return assess(request['source_id'],request['assessment'])
+    return overlap(request['source_id'],request['start'],request['end'])

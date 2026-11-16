@@ -177,7 +177,7 @@ def export(workspace,cid):
 
 def main(argv=None):
     p=argparse.ArgumentParser(description=__doc__)
-    p.add_argument('command',choices=['create','start','resume','status','pause','cancel','quota','export'])
+    p.add_argument('command',choices=['create','start','resume','status','pause','cancel','quota','export','paper'])
     p.add_argument('--workspace',type=Path,required=True);p.add_argument('--source',type=Path)
     p.add_argument('--campaign');p.add_argument('--cycles',type=int,default=15)
     p.add_argument('--total-hypotheses',type=int,default=30);p.add_argument('--model',default='fixture')
@@ -187,12 +187,17 @@ def main(argv=None):
     p.add_argument('--single-request',action='store_true',help='Persist a one-send smoke budget; no automatic retry')
     p.add_argument('--scientific-contract',action='store_true',help='Use the V5 scientific-only proposal contract for a new campaign')
     p.add_argument('--research-plan',type=Path,help='Preregister ROBUST_EDGE_FIRST allocation/questions JSON')
+    p.add_argument('--paper-request',type=Path,help='Bounded scholarly search/import/review/assessment JSON; no Gemini calls')
     a=p.parse_args(argv)
     if a.command=='create':
         print(create(a.workspace,a.source,a.cycles,a.total_hypotheses,a.model,
                      json.loads(a.limits.read_text()) if a.limits else None,a.source_id,a.single_request,a.scientific_contract,
                      json.loads(a.research_plan.read_text()) if a.research_plan else None));return
     workspace=configure(a.workspace)
+    if a.command=='paper':
+        if not a.paper_request:p.error('--paper-request is required')
+        from academic_retrieval import paper_request
+        print(json.dumps(paper_request(json.loads(a.paper_request.read_text(encoding='utf-8')))));return
     import autonomous_campaign as campaign
     if a.command=='quota':
         import gemini_quota

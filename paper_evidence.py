@@ -8,7 +8,7 @@ from urllib.request import Request,build_opener,HTTPRedirectHandler
 import xml.etree.ElementTree as ET
 import core
 
-HOSTS={'export.arxiv.org','api.crossref.org'}
+HOSTS={'export.arxiv.org','api.crossref.org','api.openalex.org'}
 
 
 def cached_load(url,loader):
@@ -85,6 +85,16 @@ def catalog():
 
 def import_identifier(kind,identifier,loader=None):
     identifier=identifier.strip();loader=loader or fetch
+    if kind=='openalex':
+        if not re.fullmatch(r'W\d{1,20}',identifier):raise ValueError('Invalid OpenAlex work identifier')
+        endpoint='https://api.openalex.org/works/'+identifier
+        body=cached_load(endpoint,loader);item=json.loads(body)
+        if item.get('id')!='https://openalex.org/'+identifier:raise ValueError('OpenAlex identity mismatch')
+        doi=item.get('doi') or ''
+        if not doi.startswith('https://doi.org/'):raise ValueError('OpenAlex work needs a resolvable DOI for this importer')
+        verified=get(import_identifier('doi',doi.removeprefix('https://doi.org/'),loader))
+        return _store({**verified,'discovery_identifier':identifier,'discovery_endpoint':endpoint,
+                       'discovery_sha256':hashlib.sha256(body).hexdigest()})
     if kind=='ssrn':
         if not re.fullmatch(r'\d{1,12}',identifier):raise ValueError('Invalid SSRN identifier')
         identifier='10.2139/ssrn.'+identifier;kind='doi'
@@ -102,7 +112,10 @@ def import_identifier(kind,identifier,loader=None):
         record={'identifier':actual,'title':' '.join(entry.findtext('a:title','',ns).split()),
                 'authors':[e.findtext('a:name','',ns) for e in entry.findall('a:author',ns)],
                 'url':'https://arxiv.org/abs/'+actual,'text':entry.findtext('a:summary','',ns),
-                'provider':'arxiv','doi':entry.findtext('{http://arxiv.org/schemas/atom}doi','')}
+                'provider':'arxiv','doi':entry.findtext('{http://arxiv.org/schemas/atom}doi',''),
+                'publication_date':entry.findtext('a:published','',ns) or None,
+                'version_date':entry.findtext('a:updated','',ns) or None,
+                'peer_review_status':'unknown'}
     elif kind=='doi':
         if not re.fullmatch(r'10\.\d{4,9}/[^\s?#]{1,180}',identifier):raise ValueError('Invalid DOI')
         endpoint='https://api.crossref.org/works/'+quote(identifier,safe='')
@@ -111,8 +124,10 @@ def import_identifier(kind,identifier,loader=None):
         record={'identifier':item['DOI'],'doi':item['DOI'],'title':item.get('title',[''])[0],
                 'authors':[' '.join([a.get('given',''),a.get('family','')]).strip() for a in item.get('author',[])],
                 'url':'https://doi.org/'+item['DOI'],'text':re.sub('<[^>]+>',' ',item.get('abstract','')),
-                'provider':'crossref'}
-    else:raise ValueError('Supported sources: arxiv, doi, ssrn')
+                'provider':'crossref','publication_date_parts':item.get('published',{}).get('date-parts'),
+                'publication_type':item.get('type'),'peer_review_status':'unknown',
+                'licenses':item.get('license',[])}
+    else:raise ValueError('Supported sources: arxiv, doi, ssrn, openalex')
     if not record['title'] or not record['authors']:raise ValueError('Incomplete scholarly metadata')
     record.update(metadata_endpoint=endpoint,metadata_sha256=hashlib.sha256(body).hexdigest(),
                   evidence_scope='abstract' if record['text'] else 'metadata_only',review=None,
@@ -124,6 +139,12 @@ def search(kind,query,loader=None):
     """Bounded discovery of identifiers; results need import and examination."""
     if not isinstance(query,str) or not 3<=len(query.strip())<=160:raise ValueError('Search query must have 3..160 characters')
     loader=loader or fetch
+    if kind=='openalex':
+        # Anonymous bounded basic lookup; no API key, paid plan or pagination.
+        endpoint='https://api.openalex.org/works?search='+quote(query.strip(),safe='')+'&per_page=5&select=id,title,doi'
+        items=json.loads(cached_load(endpoint,loader)).get('results',[])
+        return [{'identifier':r['id'].removeprefix('https://openalex.org/'),'title':r.get('title','')}
+                for r in items[:5] if re.fullmatch(r'https://openalex.org/W\d{1,20}',r.get('id','')) and r.get('doi')]
     if kind=='arxiv':
         body=cached_load('https://export.arxiv.org/api/query?search_query='+quote('all:'+query.strip(),safe='')+'&max_results=5',loader)
         if b'<!DOCTYPE' in body or b'<!ENTITY' in body:raise ValueError('XML entities forbidden')
@@ -137,11 +158,14 @@ def search(kind,query,loader=None):
     raise ValueError('Search supports arxiv or doi; SSRN lookup uses its exact identifier')
 
 
-def attach_pdf(identifier,path,identity_attested=False):
+def attach_pdf(identifier,path,identity_attested=False,*,max_pages=25,max_chars=18000):
     if not identity_attested:raise ValueError('Confirm PDF identity before attaching it')
     from research_sources import read_pdf
     from research_registry import file_sha256
-    source=get(identifier);extracted=read_pdf(path)
+    if type(max_pages) is not int or not 1<=max_pages<=200 or type(max_chars) is not int or not 150<=max_chars<=300000:
+        raise ValueError('Invalid bounded PDF extraction budget')
+    source=get(identifier)
+    extracted=read_pdf(path) if (max_pages,max_chars)==(25,18000) else read_pdf(path,max_pages=max_pages,max_chars=max_chars)
     return _store({**source,**extracted,'parent':identifier,'review':None,
                    'pdf_sha256':file_sha256(path),'pdf_identity':'user_attested_not_publisher_verified',
                    'text_sha256':hashlib.sha256(extracted['text'].encode()).hexdigest(),
