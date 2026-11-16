@@ -14,7 +14,7 @@ import autonomous_campaign as campaign
 import discovery_v4 as discovery
 
 
-def demonstrate(destination,nested=False,scientific_contract=False):
+def demonstrate(destination,nested=False,scientific_contract=False,research_plan=None):
     destination=Path(destination).resolve();destination.mkdir(parents=True,exist_ok=False)
     core.DB=destination/'state.db';core.REPORTS=destination;core.DATA=destination
     core.initialize()
@@ -29,6 +29,9 @@ def demonstrate(destination,nested=False,scientific_contract=False):
          'scientific_max_hypotheses':3,'max_drawdown_strategy_pct':4}
     if nested:cfg.update(nested_walkforward=True,scientific_cpu_seconds=360)
     if scientific_contract:cfg['proposal_contract_version']=5
+    if research_plan is not None:
+        if not scientific_contract:raise ValueError('Research plan requires V5 contract')
+        cfg.update(research_policy='ROBUST_EDGE_FIRST',research_allocation=research_plan)
     cid=campaign.new_campaign(data,cfg,'mock-no-api',max_cycles=3,batch_attempts=1,gemini_per_cycle=1)
     calls=[]
     class Client:

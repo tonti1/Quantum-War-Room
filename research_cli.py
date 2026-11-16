@@ -29,7 +29,7 @@ def configure(workspace):
     return workspace
 
 
-def create(workspace,source=None,cycles=15,total_hypotheses=30,model='fixture',limits=None,source_ids=None,single_request=False,scientific_contract=False):
+def create(workspace,source=None,cycles=15,total_hypotheses=30,model='fixture',limits=None,source_ids=None,single_request=False,scientific_contract=False,research_plan=None):
     if single_request and cycles!=1:raise ValueError('Single-request smoke requires --cycles 1')
     from experiment_nq_m1 import prepare
     workspace=Path(workspace).resolve()
@@ -61,6 +61,14 @@ def create(workspace,source=None,cycles=15,total_hypotheses=30,model='fixture',l
          'respect_risk_headroom':True,'gemini_limits':{model:limits} if limits else {}}
     if single_request:cfg['gemini_max_attempts']=1
     if scientific_contract:cfg['proposal_contract_version']=5
+    if research_plan is not None:
+        if not scientific_contract:raise ValueError('Research policy requires --scientific-contract')
+        if not isinstance(research_plan,dict) or set(research_plan)-{'allocation','questions'}:
+            raise ValueError('Research plan accepts only allocation and questions')
+        cfg.update(research_policy='ROBUST_EDGE_FIRST',research_allocation=research_plan.get('allocation',[60,25,15]),
+                   research_questions=research_plan.get('questions',[]))
+        from research_policy import plan
+        plan(cfg)
     # Freeze scientific policy across batches before any new job is created.
     policy=workspace/'research-policy.json'
     scientific_policy={k:v for k,v in cfg.items() if k not in ('gemini_limits','scientific_source_ids','gemini_max_attempts')}
@@ -88,6 +96,14 @@ def fixture_transport(workspace):
             from scientific_labs import selected
             lab=selected(cfg,int(os.environ['QWR_CURRENT_ATTEMPT']))
             number=int(cfg['campaign_iteration'])//3
+            if cfg.get('research_policy')=='ROBUST_EDGE_FIRST':
+                operation='claim:'+job['id']+':'+os.environ['QWR_CURRENT_ATTEMPT']
+                with core.connect() as db:
+                    row=db.execute('SELECT result_json,scope FROM durable_checkpoints WHERE operation=?',(operation,)).fetchone()
+                    records=[json.loads(r[0]) for r in db.execute("SELECT result_json FROM durable_checkpoints WHERE scope=? AND operation LIKE 'claim:%'",(row[1],))] if row else []
+                if not row:raise RuntimeError('Missing preregistered research assignment')
+                task=json.loads(row[0]);lab=task['laboratory']
+                number=sum(r['laboratory']==lab and r['index']<task['index'] and r['plan_sha256']==task['plan_sha256'] for r in records)
             choices=fixtures.get(lab,[])
             if number>=len(choices):
                 from campaign_checkpoints import InvalidProposal
@@ -170,10 +186,12 @@ def main(argv=None):
     p.add_argument('--watch-hours',type=float,default=0)
     p.add_argument('--single-request',action='store_true',help='Persist a one-send smoke budget; no automatic retry')
     p.add_argument('--scientific-contract',action='store_true',help='Use the V5 scientific-only proposal contract for a new campaign')
+    p.add_argument('--research-plan',type=Path,help='Preregister ROBUST_EDGE_FIRST allocation/questions JSON')
     a=p.parse_args(argv)
     if a.command=='create':
         print(create(a.workspace,a.source,a.cycles,a.total_hypotheses,a.model,
-                     json.loads(a.limits.read_text()) if a.limits else None,a.source_id,a.single_request,a.scientific_contract));return
+                     json.loads(a.limits.read_text()) if a.limits else None,a.source_id,a.single_request,a.scientific_contract,
+                     json.loads(a.research_plan.read_text()) if a.research_plan else None));return
     workspace=configure(a.workspace)
     import autonomous_campaign as campaign
     if a.command=='quota':

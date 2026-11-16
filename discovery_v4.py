@@ -184,13 +184,20 @@ def run(job_id,generator=None):
             family=FAMILIES[(int(cfg.get('campaign_iteration',0))*budget+attempt-1)%len(FAMILIES)]
             from scientific_labs import selected
             laboratory=selected(cfg,attempt)
-            prior_train=training_memory(train_hash,laboratory)
-            lab_feedback=[training_context(r) if cfg.get('nested_walkforward') else r for r in feedback if not laboratory or r.get('laboratory')==laboratory]
+            research_task=None
             specs=None
             proposal_audited=False
             contract=None
             try:
                 if scientific and int(cfg.get('campaign_iteration',0))*budget+attempt>int(cfg.get('scientific_max_hypotheses',20)):break
+                if cfg.get('research_policy')=='ROBUST_EDGE_FIRST':
+                    if not scientific or cfg.get('proposal_contract_version')!=5 or not laboratory:
+                        raise RuntimeError('ROBUST_EDGE_FIRST requires the V5 scientific laboratory pipeline')
+                    from research_policy import claim
+                    research_task=claim(cfg,train_hash,job_id,attempt)
+                    laboratory=research_task['laboratory']
+                prior_train=training_memory(train_hash,laboratory)
+                lab_feedback=[training_context(r) if cfg.get('nested_walkforward') else r for r in feedback if not laboratory or r.get('laboratory')==laboratory]
                 if laboratory=='C' and not cfg.get('scientific_source_ids'):
                     raise ValueError('SOURCE_UNAVAILABLE: laboratory C requires reviewed passages')
                 if generator is None:
@@ -209,7 +216,8 @@ def run(job_id,generator=None):
                         return worker.gemini_propose(job['model'],[],max(1,available),
                             {'dsl_v4':True,'proposal_contract_version':cfg.get('proposal_contract_version',4),'scientific_v41':scientific,'scientific_v42':bool(cfg.get('scientific_v42')),'laboratory':laboratory,'family':family,'scope':'TRAIN_ONLY',
                              'instrument':cfg.get('scientific_instrument','unspecified'),'frequency':cfg.get('scientific_frequency','infer from declared data requirements'),
-                             'available_fields':['Open','High','Low','Close']},
+                             'available_fields':['Open','High','Low','Close'],
+                             **({'research_task':research_task} if research_task else {})},
                             paper_context=paper_context,shared_memory=(prior_train+lab_feedback)[-4:])
                     while True:
                         try:
@@ -280,6 +288,7 @@ def run(job_id,generator=None):
                 core.update_job(job_id,status='CANCELADO' if core.get_job(job_id)['stop_requested']==2 else 'PAUSADO',error=str(exc)[:1000])
                 if isinstance(exc,sqlite3.OperationalError):raise
                 return feedback
+            if research_task:result['research_task']=research_task
             remember(scope,str(attempt),result)
             feedback.append(result)
             core.update_job(job_id,attempts=attempt)
