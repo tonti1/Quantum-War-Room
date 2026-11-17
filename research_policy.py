@@ -93,6 +93,9 @@ def claim(cfg,dataset_hash,job,attempt):
         if previous and previous[0]!=encoded:
             try:old=json.loads(previous[0])
             except (ValueError,TypeError):raise RuntimeError('Research plan integrity failure') from None
+            required={'version','policy','weights','counts','source_ids','tasks'}
+            if not isinstance(old,dict) or not required.issubset(old) or type(old['version']) is not int:
+                raise RuntimeError('Research plan integrity failure')
             def includes(new,prior):
                 if isinstance(prior,dict):return isinstance(new,dict) and all(k in new and includes(new[k],v) for k,v in prior.items())
                 if isinstance(prior,list):return isinstance(new,list) and len(new)==len(prior) and all(includes(a,b) for a,b in zip(new,prior))

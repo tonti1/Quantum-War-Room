@@ -57,3 +57,11 @@ def test_previous_v5_plan_is_preserved_without_enabling_new_searches():
     with core.connect() as db:assert db.execute("SELECT result_json FROM durable_checkpoints WHERE scope='v5-research-plan:old' AND operation='plan'").fetchone()[0]==payload
     with pytest.raises(RuntimeError,match='plan changed'):
         claim({**cfg,'academic_searches':[{'provider':'arxiv','query':'new question','full_text':True}]},'old','job2',1)
+
+
+@pytest.mark.parametrize('payload',['{','{}','[]'])
+def test_corrupt_plan_is_not_a_scientific_rejection(payload):
+    import time
+    with core.connect() as db:db.execute('INSERT INTO durable_checkpoints VALUES(?,?,?,?)',
+        ('v5-research-plan:broken','plan',payload,time.time()))
+    with pytest.raises(RuntimeError,match='integrity failure'):claim({},'broken','job',1)
