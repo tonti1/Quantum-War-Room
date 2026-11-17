@@ -158,6 +158,16 @@ def test_automatic_source_lookup_does_not_retry_unknown_network(monkeypatch):
     assert len(calls)==1
 
 
+@pytest.mark.parametrize('payload',['{','{}','{"body": null}'])
+def test_malformed_bibliographic_cache_is_an_integrity_error(payload):
+    import core,hashlib,time
+    url='https://api.crossref.org/works/10.1234/fixture'
+    with core.connect() as db:db.execute('INSERT INTO durable_checkpoints VALUES(?,?,?,?)',
+        ('paper-cache',hashlib.sha256(url.encode()).hexdigest(),payload,time.time()))
+    with pytest.raises(papers.PaperIntegrityError,match='Malformed'):
+        papers.cached_load(url,lambda u:pytest.fail('network after corrupted cache'))
+
+
 def test_model_review_rejects_fabricated_quotes_and_abstracts():
     from research_fixtures import scientific_proposals
     candidate=papers.get(source())['parent'];context=papers.candidate_context(candidate)

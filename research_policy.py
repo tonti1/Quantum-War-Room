@@ -91,7 +91,8 @@ def claim(cfg,dataset_hash,job,attempt):
         db.execute('BEGIN IMMEDIATE')
         previous=db.execute('SELECT result_json FROM durable_checkpoints WHERE scope=? AND operation=?',(scope,'plan')).fetchone()
         if previous and previous[0]!=encoded:
-            old=json.loads(previous[0])
+            try:old=json.loads(previous[0])
+            except (ValueError,TypeError):raise RuntimeError('Research plan integrity failure') from None
             def includes(new,prior):
                 if isinstance(prior,dict):return isinstance(new,dict) and all(k in new and includes(new[k],v) for k,v in prior.items())
                 if isinstance(prior,list):return isinstance(new,list) and len(new)==len(prior) and all(includes(a,b) for a,b in zip(new,prior))
@@ -107,7 +108,9 @@ def claim(cfg,dataset_hash,job,attempt):
                     'academic_priority':task.get('academic_priority',0)}
         if not previous:db.execute('INSERT INTO durable_checkpoints VALUES(?,?,?,?)',(scope,'plan',encoded,time.time()))
         existing=db.execute('SELECT result_json FROM durable_checkpoints WHERE scope=? AND operation=?',(scope,operation)).fetchone()
-        if existing:return resolved(json.loads(existing[0]))
+        if existing:
+            try:return resolved(json.loads(existing[0]))
+            except (ValueError,KeyError,TypeError):raise RuntimeError('Research assignment integrity failure') from None
         count=db.execute("SELECT count(*) FROM durable_checkpoints WHERE scope=? AND operation LIKE 'claim:%'",(scope,)).fetchone()[0]
         if count>=len(specification['tasks']):raise ValueError('Preregistered research allocation exhausted')
         task={**specification['tasks'][count],'plan_sha256':hashlib.sha256(encoded.encode()).hexdigest()}

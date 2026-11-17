@@ -21,8 +21,12 @@ def cached_load(url,loader):
     with core.connect() as db:
         row=db.execute("SELECT result_json FROM durable_checkpoints WHERE scope='paper-cache' AND operation=?",(key,)).fetchone()
     if row:
-        record=json.loads(row[0]);body=record['body'].encode('utf-8')
-        if record['url']!=url or hashlib.sha256(body).hexdigest()!=record['sha256']:raise PaperIntegrityError('Altered paper cache')
+        try:
+            record=json.loads(row[0]);body=record['body'].encode('utf-8')
+            valid=record['url']==url and hashlib.sha256(body).hexdigest()==record['sha256']
+        except (ValueError,KeyError,TypeError,AttributeError):
+            raise PaperIntegrityError('Malformed paper cache') from None
+        if not valid:raise PaperIntegrityError('Altered paper cache')
         return body
     body=loader(url)
     if len(body)>2_000_000:raise ValueError('Metadata response too large')
