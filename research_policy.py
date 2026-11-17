@@ -22,6 +22,14 @@ def plan(cfg):
     counts=[int(x) for x in raw]
     for i in sorted(range(3),key=lambda i:(-(raw[i]-counts[i]),i))[:total-sum(counts)]:counts[i]+=1
     questions=cfg.get('research_questions',[])
+    searches=cfg.get('academic_searches',[])
+    if not isinstance(searches,list) or len(searches)>3:raise ValueError('Academic search budget is at most three preregistered queries')
+    for query in searches:
+        if (not isinstance(query,dict) or set(query)!={'provider','query','full_text'} or
+            query['provider'] not in ('ssrn','arxiv','doi','openalex') or
+            not isinstance(query['query'],str) or not 3<=len(query['query'].strip())<=160 or
+            type(query['full_text']) is not bool or query['full_text'] and query['provider']!='arxiv'):
+            raise ValueError('Invalid bounded academic query; automatic full text is restricted to arXiv')
     if not isinstance(questions,list) or len(questions)>100:raise ValueError('Invalid research questions')
     queues={k:[] for k in KINDS};seen=set()
     for item in questions:
@@ -47,6 +55,13 @@ def plan(cfg):
     if source_ids:
         from paper_evidence import evidence
         source_scores={r['source_id']:r.get('scientific_assessment',{}).get('score',0) for r in evidence(source_ids)}
+    candidates=cfg.get('scientific_candidate_source_ids',[])
+    if not isinstance(candidates,list) or len(candidates)>3:raise ValueError('Select at most three candidate texts')
+    if candidates:
+        from paper_evidence import get
+        for identifier in candidates:
+            get(identifier)
+            source_scores.setdefault(identifier,0)
     ranked_sources=sorted(source_scores,key=lambda s:(-source_scores[s],s))
     used=[0,0,0];tasks=[];original=0
     for n in range(total):
@@ -64,7 +79,8 @@ def plan(cfg):
                       'academic_priority':source_scores[sources[0]] if sources else 0,
                       'evidence_scope':'TRAIN_OR_PREREGISTERED_ONLY'})
     return {'version':1,'policy':'ROBUST_EDGE_FIRST','weights':weights,'counts':dict(zip(KINDS,counts)),
-            'source_ids':source_ids,'source_scores':source_scores,'tasks':tasks}
+            'source_ids':source_ids,'candidate_source_ids':candidates,'source_scores':source_scores,
+            'academic_searches':searches,'tasks':tasks}
 
 
 def claim(cfg,dataset_hash,job,attempt):
@@ -74,12 +90,26 @@ def claim(cfg,dataset_hash,job,attempt):
     with core.connect() as db:
         db.execute('BEGIN IMMEDIATE')
         previous=db.execute('SELECT result_json FROM durable_checkpoints WHERE scope=? AND operation=?',(scope,'plan')).fetchone()
-        if previous and previous[0]!=encoded:raise RuntimeError('Research plan changed for this dataset; intervention required')
+        if previous and previous[0]!=encoded:
+            old=json.loads(previous[0])
+            def includes(new,prior):
+                if isinstance(prior,dict):return isinstance(new,dict) and all(k in new and includes(new[k],v) for k,v in prior.items())
+                if isinstance(prior,list):return isinstance(new,list) and len(new)==len(prior) and all(includes(a,b) for a,b in zip(new,prior))
+                return new==prior
+            # Earlier V5 plans lacked descriptive source fields. Preserve their
+            # exact ordering and hash; never silently enable a new search policy.
+            if (not includes(specification,old) or
+                any(specification.get(k) and k not in old for k in ('academic_searches','candidate_source_ids'))):
+                raise RuntimeError('Research plan changed for this dataset; intervention required')
+            specification=old;encoded=previous[0]
+        def resolved(task):
+            return {**task,'source_ids':task.get('source_ids',specification.get('source_ids',[]) if task['kind']!='original' else []),
+                    'academic_priority':task.get('academic_priority',0)}
         if not previous:db.execute('INSERT INTO durable_checkpoints VALUES(?,?,?,?)',(scope,'plan',encoded,time.time()))
         existing=db.execute('SELECT result_json FROM durable_checkpoints WHERE scope=? AND operation=?',(scope,operation)).fetchone()
-        if existing:return json.loads(existing[0])
+        if existing:return resolved(json.loads(existing[0]))
         count=db.execute("SELECT count(*) FROM durable_checkpoints WHERE scope=? AND operation LIKE 'claim:%'",(scope,)).fetchone()[0]
         if count>=len(specification['tasks']):raise ValueError('Preregistered research allocation exhausted')
         task={**specification['tasks'][count],'plan_sha256':hashlib.sha256(encoded.encode()).hexdigest()}
         db.execute('INSERT INTO durable_checkpoints VALUES(?,?,?,?)',(scope,operation,json.dumps(task),time.time()))
-    return task
+    return resolved(task)

@@ -54,7 +54,8 @@ def demonstrate(destination,metadata,pdf,identity_attested=False):
     cfg={**core.DEFAULTS,'v4_pipeline':True,'scientific_v41':True,'scientific_v42':True,
          'scientific_labs':True,'proposal_contract_version':5,'scientific_source_ids':[assessed],
          'research_policy':'ROBUST_EDGE_FIRST','research_allocation':[100,0,0],
-         'scientific_max_hypotheses':1,'max_attempts':1,'max_requests':1,'max_drawdown_strategy_pct':4}
+         'scientific_max_hypotheses':1,'max_attempts':1,'max_requests':1,'max_drawdown_strategy_pct':4,
+         'scientific_paper_period_guard':True}
     job=core.new_job(data,cfg,'fixture');calls=[]
     class Client:
         def __init__(self,**kw):self.models=self

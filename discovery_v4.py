@@ -198,7 +198,7 @@ def run(job_id,generator=None):
                     laboratory=research_task['laboratory']
                 prior_train=training_memory(train_hash,laboratory)
                 lab_feedback=[training_context(r) if cfg.get('nested_walkforward') else r for r in feedback if not laboratory or r.get('laboratory')==laboratory]
-                if laboratory=='C' and not cfg.get('scientific_source_ids'):
+                if laboratory=='C' and not cfg.get('scientific_source_ids') and not cfg.get('scientific_candidate_source_ids') and not cfg.get('academic_searches'):
                     raise ValueError('SOURCE_UNAVAILABLE: laboratory C requires reviewed passages')
                 if generator is None:
                     remaining=int(cfg.get('max_requests',1))-core.get_job(job_id)['requests']
@@ -211,8 +211,15 @@ def run(job_id,generator=None):
                         available=int(cfg.get('max_requests',1))-core.get_job(job_id)['requests']
                         paper_context=None
                         if cfg.get('scientific_v42'):
-                            from paper_evidence import prompt_context
-                            paper_context=prompt_context(research_task['source_ids'] if research_task else cfg.get('scientific_source_ids',[]))
+                            from paper_evidence import prompt_context,candidate_context
+                            candidates=cfg.get('scientific_candidate_source_ids',[]) if laboratory=='C' and cfg.get('proposal_contract_version')==5 else []
+                            chosen=research_task['source_ids'] if research_task else cfg.get('scientific_source_ids',[])
+                            candidate=next((s for s in chosen if s in candidates),None)
+                            if not chosen and candidates:candidate=candidates[int(cfg.get('campaign_iteration',0))%len(candidates)]
+                            if laboratory=='C' and not chosen and not candidate and cfg.get('academic_searches'):
+                                from academic_retrieval import campaign_source
+                                candidate=campaign_source(cfg['academic_searches'],research_task['index'] if research_task else int(cfg.get('campaign_iteration',0)))
+                            paper_context=candidate_context(candidate) if candidate else prompt_context(chosen)
                         return worker.gemini_propose(job['model'],[],max(1,available),
                             {'dsl_v4':True,'proposal_contract_version':cfg.get('proposal_contract_version',4),'scientific_v41':scientific,'scientific_v42':bool(cfg.get('scientific_v42')),'laboratory':laboratory,'family':family,'scope':'TRAIN_ONLY',
                              'instrument':cfg.get('scientific_instrument','unspecified'),'frequency':cfg.get('scientific_frequency','infer from declared data requirements'),
@@ -240,6 +247,9 @@ def run(job_id,generator=None):
                 if scientific:
                     from scientific_research import preregister
                     contract_cfg={**cfg,'research_laboratory':laboratory} if laboratory else cfg
+                    if cfg.get('proposal_contract_version')==5:
+                        contract_cfg={**contract_cfg,'scientific_source_ids':scientific_hypothesis['sources'],
+                                      'scientific_training_period':[str(train.index[0].date()),str(train.index[-1].date())]}
                     contract=preregister(job_id,attempt,scientific_hypothesis,formula,contract_cfg,train_hash,specs[family])
                     hypothesis=contract['hypothesis']
                 proposal_audited=True
@@ -270,7 +280,8 @@ def run(job_id,generator=None):
                     transition(job_id,attempt,'CANDIDATA' if result['approved_train'] else 'RECHAZADA_TRAIN',{'reasons':result['reasons']})
                     if not result['approved_train']:transition(job_id,attempt,'VAULT',{'candidate_id':cid,'verdict':'RECHAZADA_TRAIN'})
             except (ValueError,KeyError,TypeError) as exc:
-                if proposal_audited:
+                from paper_evidence import PaperIntegrityError
+                if proposal_audited or isinstance(exc,PaperIntegrityError):
                     # A validated proposal must not hide archive/engine failures
                     # as an ordinary scientific rejection.
                     core.update_job(job_id,status='PAUSADO',stage='V4 technical integrity review',error=str(exc)[:1000])

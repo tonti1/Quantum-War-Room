@@ -42,3 +42,18 @@ def test_policy_supervisor_pause_resume_backtest_replay(tmp_path):
         claims=[json.loads(r[0]) for r in db.execute("SELECT result_json FROM durable_checkpoints WHERE scope LIKE 'v5-research-plan:%' AND operation LIKE 'claim:%'")]
     assert len(claims)==3 and len({r['index'] for r in claims})==3
     assert {r['laboratory'] for r in claims}=={'A','B','C'}
+
+
+def test_previous_v5_plan_is_preserved_without_enabling_new_searches():
+    import time
+    cfg={'scientific_max_hypotheses':3};old=plan(cfg)
+    for key in ('academic_searches','candidate_source_ids','source_scores'):old.pop(key)
+    for task in old['tasks']:
+        task.pop('source_ids');task.pop('academic_priority')
+    payload=json.dumps(old,sort_keys=True)
+    with core.connect() as db:db.execute('INSERT INTO durable_checkpoints VALUES(?,?,?,?)',('v5-research-plan:old','plan',payload,time.time()))
+    first=claim(cfg,'old','job',1)
+    assert first==claim(cfg,'old','job',1) and first['source_ids']==[]
+    with core.connect() as db:assert db.execute("SELECT result_json FROM durable_checkpoints WHERE scope='v5-research-plan:old' AND operation='plan'").fetchone()[0]==payload
+    with pytest.raises(RuntimeError,match='plan changed'):
+        claim({**cfg,'academic_searches':[{'provider':'arxiv','query':'new question','full_text':True}]},'old','job2',1)

@@ -74,12 +74,17 @@ def preregister(job,attempt,raw,formula,cfg,dataset_hash,execution_spec=None):
         # Count the two screening tests as well as every full regime/cost test.
         criteria['planned_tests']=maximum*((80 if cfg.get('nested_walkforward') else 40)+2)
         criteria['bootstrap_replicates']=min(bootstrap_cap,max(2000,math.ceil(criteria['planned_tests']/alpha*2)))
+    if cfg.get('scientific_paper_period_guard'):criteria['paper_period_independence_required']=True
     content={'schema':'4.1','hypothesis':hypothesis,'formula':formula,'formula_id':identity(formula),
              'dataset_hash':dataset_hash,'criteria':criteria,'seed':int(cfg.get('seed',42)),
              'execution_spec':execution_spec}
     if cfg.get('research_laboratory'):content['laboratory']=cfg['research_laboratory']
     if source_records:
         content.update(schema='4.2',source_evidence=[r for r in source_records if r['source_id'] in hypothesis['sources']])
+        if cfg.get('scientific_training_period'):
+            from paper_assessment import overlap
+            start,end=cfg['scientific_training_period']
+            content['paper_training_overlap']={s:overlap(s,start,end) for s in hypothesis['sources']}
     encoded=json.dumps(content,sort_keys=True,separators=(',',':'))
     identifier=hashlib.sha256(encoded.encode()).hexdigest()
     scope='v41:'+job;operation='hypothesis:'+str(attempt)

@@ -94,6 +94,17 @@ def validate_forward(job,attempt,result,windows,cfg,stop,runner=None):
             verdict={'state':'OOS_RECHAZADA' if reasons else 'OOS_FAVORABLE_NO_CERTIFICADA',
                      'reasons':sorted(set(reasons)),'windows':evidence,
                      'scope':'FROZEN_FORWARD_EXPLORATORY_NOT_FINAL_HOLDOUT'}
+            if cfg.get('proposal_contract_version')==5:
+                from paper_assessment import overlap
+                source_ids=result.get('hypothesis',{}).get('sources',[])
+                verdict['paper_period_overlap']={s:overlap(s,str(windows[0].index[0].date()),str(windows[-1].index[-1].date())) for s in source_ids}
+                if source_ids and result.get('scientific_contract',{}).get('criteria',{}).get('paper_period_independence_required'):
+                    # Favorable metrics on a paper's own/unknown development
+                    # period cannot count as independent external evidence.
+                    uncertain=any(v['period_overlap'] is not False for v in verdict['paper_period_overlap'].values())
+                    if uncertain and verdict['state']=='OOS_FAVORABLE_NO_CERTIFICADA':
+                        verdict['state']='OOS_RECHAZADA'
+                        verdict['reasons'].append('paper_period_overlap_or_unknown')
         remember(scope,str(attempt),verdict)
     transition(job,attempt,verdict['state'],verdict)
     cid=upsert_candidate(job,attempt,family,result['specs'][family],result,cfg,'V4 TRAIN frozen before forward')
