@@ -1,0 +1,8 @@
+{
+  "allocation": [60, 25, 15],
+  "questions": [],
+  "academic_searches": [
+    {"provider": "ssrn", "query": "futures intraday return predictability transaction costs", "full_text": false},
+    {"provider": "arxiv", "query": "causal volatility scaled futures return predictability", "full_text": true}
+  ]
+}

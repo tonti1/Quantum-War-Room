@@ -7,6 +7,8 @@ import numpy as np
 import core
 from math_dsl import identity,validate
 
+TEXT_FIELDS={'mathematical_family','hypothesis','rationale','assumptions','failure_modes','data_requirements','frequency'}
+
 PROMPT='''V4.1 requires scientific_hypotheses keyed by the requested execution family.
 Each hypothesis must contain exactly: mathematical_family, hypothesis, rationale,
 assumptions, failure_modes, data_requirements, frequency, origin, sources.
@@ -19,7 +21,7 @@ Only TRAIN evidence may inform revision. Selection thresholds are fixed by Pytho
 
 
 def validate_hypothesis(raw,source_records=None):
-    fields={'mathematical_family','hypothesis','rationale','assumptions','failure_modes','data_requirements','frequency'}
+    fields=TEXT_FIELDS
     if not isinstance(raw,dict) or set(raw)!=fields|{'origin','sources'}:raise ValueError('Incomplete scientific hypothesis contract')
     if any(not isinstance(raw[k],str) or not raw[k].strip() or len(raw[k])>1500 for k in fields):raise ValueError('Invalid scientific hypothesis text')
     if raw['origin']=='original_agent' and raw['sources']==[]:pass
@@ -72,12 +74,17 @@ def preregister(job,attempt,raw,formula,cfg,dataset_hash,execution_spec=None):
         # Count the two screening tests as well as every full regime/cost test.
         criteria['planned_tests']=maximum*((80 if cfg.get('nested_walkforward') else 40)+2)
         criteria['bootstrap_replicates']=min(bootstrap_cap,max(2000,math.ceil(criteria['planned_tests']/alpha*2)))
+    if cfg.get('scientific_paper_period_guard'):criteria['paper_period_independence_required']=True
     content={'schema':'4.1','hypothesis':hypothesis,'formula':formula,'formula_id':identity(formula),
              'dataset_hash':dataset_hash,'criteria':criteria,'seed':int(cfg.get('seed',42)),
              'execution_spec':execution_spec}
     if cfg.get('research_laboratory'):content['laboratory']=cfg['research_laboratory']
     if source_records:
         content.update(schema='4.2',source_evidence=[r for r in source_records if r['source_id'] in hypothesis['sources']])
+        if cfg.get('scientific_training_period'):
+            from paper_assessment import overlap
+            start,end=cfg['scientific_training_period']
+            content['paper_training_overlap']={s:overlap(s,start,end) for s in hypothesis['sources']}
     encoded=json.dumps(content,sort_keys=True,separators=(',',':'))
     identifier=hashlib.sha256(encoded.encode()).hexdigest()
     scope='v41:'+job;operation='hypothesis:'+str(attempt)

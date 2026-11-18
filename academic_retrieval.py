@@ -58,3 +58,63 @@ def discover(kind,query,limit=2,with_full_text=False,loader=None,pdf_loader=None
         if with_full_text and kind=='arxiv':identifier=full_text(identifier,pdf_loader)
         results.append(identifier)
     return results
+
+
+def paper_request(request):
+    """Explicit bounded actions in the existing isolated research workspace."""
+    if not isinstance(request,dict):raise ValueError('Paper request must be an object')
+    action=request.get('action')
+    fields={'search':{'action','provider','query','limit','full_text'},
+            'import':{'action','provider','identifier'},
+            'review':{'action','source_id','passage','methodology','limitations','reviewer'},
+            'attach':{'action','source_id','pdf','identity_attested'},
+            'assess':{'action','source_id','assessment'},
+            'overlap':{'action','source_id','start','end'}}
+    if action not in fields or set(request)!=fields[action]:raise ValueError('Unknown or incomplete scholarly action')
+    if action=='search':
+        if type(request['full_text']) is not bool:raise ValueError('full_text must be boolean')
+        return discover(request['provider'],request['query'],request['limit'],request['full_text'])
+    if action=='import':return papers.import_identifier(request['provider'],request['identifier'])
+    if action=='review':return papers.examine(request['source_id'],request['passage'],request['methodology'],request['limitations'],request['reviewer'])
+    if action=='attach':
+        if request['identity_attested'] is not True:raise ValueError('Explicit PDF identity attestation required')
+        return papers.attach_pdf(request['source_id'],request['pdf'],True)
+    from paper_assessment import assess,overlap
+    if action=='assess':return assess(request['source_id'],request['assessment'])
+    return overlap(request['source_id'],request['start'],request['end'])
+
+
+def campaign_source(searches,index):
+    """One bounded scientific lookup; no paid API, bypass, bulk fetch or retry loop.
+
+    SSRN is prioritized, but metadata alone cannot authorize model methodology
+    extraction. Cached partial progress can be resumed by a later bounded cycle.
+    """
+    from urllib.error import HTTPError,URLError
+    ordered=sorted(searches,key=lambda q:(('ssrn','arxiv','doi','openalex').index(q['provider']),q['query']))
+    if not ordered:raise ValueError('SOURCE_UNAVAILABLE: no preregistered query')
+    query=ordered[index%len(ordered)]
+    try:
+        # Retry only a local reservation refusal BEFORE transmission. Successful
+        # metadata steps are cached; unknown transport outcomes are not resent.
+        for attempt in range(3):
+            try:
+                ids=discover(query['provider'],query['query'],limit=1,with_full_text=query['full_text']);break
+            except RuntimeError as exc:
+                if not str(exc).startswith('Wait at least 3 seconds') or attempt==2:raise
+                import time
+                time.sleep(3.05)
+    except HTTPError as exc:
+        raise ValueError('SOURCE_UNAVAILABLE: scholarly HTTP '+str(exc.code)) from None
+    except (URLError,TimeoutError):
+        raise ValueError('SOURCE_UNAVAILABLE: scholarly transport unavailable; no automatic resend') from None
+    except RuntimeError as exc:
+        if str(exc).startswith(('Paper daily budget','Wait at least 3 seconds')):
+            raise ValueError('SOURCE_UNAVAILABLE: bounded scholarly quota; cached progress preserved') from None
+        raise
+    except ValueError as exc:
+        if 'altered' in str(exc).lower():raise RuntimeError('Scholarly archive integrity failure') from None
+        raise
+    for identifier in ids:
+        if papers.get(identifier)['evidence_scope'] in ('partial_text','full_text_available'):return identifier
+    raise ValueError('SOURCE_UNAVAILABLE: retrieved metadata/abstract is not examined methodology')

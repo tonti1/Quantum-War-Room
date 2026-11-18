@@ -10,11 +10,12 @@ def test_laboratory_schedule_and_origin():
     with pytest.raises(ValueError):selected({'scientific_labs':True},1)
 
 
-def test_laboratories_full_demo_resume_replay_streamlit(tmp_path,monkeypatch):
+@pytest.mark.parametrize('scientific_contract',[False,True])
+def test_laboratories_full_demo_resume_replay_streamlit(tmp_path,monkeypatch,scientific_contract):
     import paper_evidence
     monkeypatch.setattr(paper_evidence,'fetch',lambda *a:pytest.fail('network'))
     from demo_scientific_labs import demonstrate
-    result=demonstrate(tmp_path/'labs')
+    result=demonstrate(tmp_path/'labs',scientific_contract=scientific_contract)
     assert result['cycles']==3 and result['paused_after_cycles']==1
     assert result['simulated_calls']==['A','B','C'] and result['replay']['passed']
     assert not result['holdout']

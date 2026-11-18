@@ -40,3 +40,17 @@
   C sin pasajes revisados debe registrar SOURCE_UNAVAILABLE, nunca inventar fuentes.
   Ejecutar pytest con TEMP/TMP y --basetemp nuevos dentro de audit/ si los temporales
   del sistema desaparecen. No incluir borrados locales ajenos ni archivos .rar.
+- V5 Fase 1: --scientific-contract usa ScientificProposal versionado; no completar
+  ciencia faltante ni cambiar la política de un workspace ya prerregistrado.
+  V5 compila a IDs STR- con el ejecutor financiero compartido; to_execution(slot)
+  conserva compatibilidad legacy. No mezclar carteras legacy/genéricas sin adaptador.
+- V5 ROBUST_EDGE_FIRST: congelar asignación/cola por dataset TRAIN antes de evaluar.
+  Los claims son transaccionales e idempotentes; no redistribuir presupuestos según
+  OOS. Las prioridades del revisor requieren evidencia explícita, no certifican
+  automáticamente la calidad científica. documented no equivale a replicación.
+- V5 académico: la revisión generada exige cita exacta del fragmento visible y AST
+  válido; se archiva como interpretación NO verificada, nunca réplica ni lectura
+  completa. No dar puntuación automática por ganancias publicadas o datos ausentes.
+  Las nuevas campañas CLI prerregistran scientific_paper_period_guard; solapamiento
+  o período desconocido impiden evidencia forward favorable sin retroalimentar TRAIN.
+  Caché/planes corruptos deben detenerse como integridad, no rechazo científico.

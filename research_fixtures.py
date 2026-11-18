@@ -58,6 +58,36 @@ def proposals():
     return result
 
 
+def entropy_formula():
+    """Falsifiable composition, not a claim of worldwide novelty or an edge."""
+    r={'op':'return','window':1,'args':[{'op':'field','name':'Close'}]}
+    rms={'op':'sqrt','args':[{'op':'mean','window':20,'args':[{'op':'mul','args':[r,r]}]}]}
+    expression={'op':'mul','args':[
+        {'op':'sub','args':[{'op':'const','value':1},{'op':'sign_entropy','window':20,'args':[r]}]},
+        {'op':'div','args':[r,rms]}]}
+    return validate({'version':4,'expression':expression,'threshold':.3})
+
+
+def scientific_proposals():
+    from scientific_proposal import POLICY
+    output={lab:[] for lab in ('A','B','C')}
+    for lab,items in proposals().items():
+        family={'A':'trend','B':'reversion','C':'breakout'}[lab]
+        for item in items:
+            output[lab].append({'version':5,'research_lab':lab,
+                'hypothesis':item['scientific_hypotheses'][family],
+                'formula':item[family]['formula'],'execution_policy_id':POLICY})
+    hypothesis={**demo_hypothesis(),'mathematical_family':'entropy_conditioned_return',
+                'hypothesis':'Lower trailing sign entropy strengthens return continuation after costs.',
+                'rationale':'Scale the dimensionless return/RMS score by one minus empirical ternary sign entropy.',
+                'assumptions':'Returns are dimensionless; this statistical entropy is not physical temperature or proof of thermodynamic laws.',
+                'failure_modes':'Reject if net costs erase returns, dependence is unstable, or uncertainty is insufficient.'}
+    output['B'].insert(0,{'version':5,'research_lab':'B','hypothesis':hypothesis,
+                         'formula':entropy_formula(),'execution_policy_id':POLICY})
+    return output
+
+
 if __name__=='__main__':
-    p=argparse.ArgumentParser();p.add_argument('--output',type=Path,required=True);a=p.parse_args()
-    with a.output.open('x',encoding='utf-8') as handle:json.dump(proposals(),handle,indent=2)
+    p=argparse.ArgumentParser();p.add_argument('--output',type=Path,required=True)
+    p.add_argument('--scientific-contract',action='store_true');a=p.parse_args()
+    with a.output.open('x',encoding='utf-8') as handle:json.dump(scientific_proposals() if a.scientific_contract else proposals(),handle,indent=2)

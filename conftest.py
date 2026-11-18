@@ -3,6 +3,10 @@ from pathlib import Path
 import os
 import pytest
 
+# Collection imports worker before autouse fixtures run. Prevent dotenv reads at
+# that boundary too; individual test fixtures still replace the SDK/credentials.
+os.environ['QWR_OFFLINE']='1'
+
 
 @pytest.fixture(autouse=True)
 def isolated_lab(tmp_path, monkeypatch):

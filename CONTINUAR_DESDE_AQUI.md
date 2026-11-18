@@ -1,3 +1,132 @@
+# V5 — entrega verificada localmente, 2026-11-18
+
+Rama codex/v5-scientific-contract. Código 19dd886; no reiniciar ni duplicar.
+Suite final: 282 passed, 1 skipped, 0 failed, 1607.94 s. Log audit/v5-verified-full.txt.
+Omisión local: reportlab.pdfgen ausente; CI instala reportlab.
+Demo audit/v5-verified-paper-demo: 36 backtests, una respuesta simulada, replay
+exacto, holdout cerrado. PF 0.381 / 0.169, rechazada; no candidata rentable.
+Preservación: 368 hashes sin cambios, audit/v5-release-preservation.json.
+
+Smoke nuevo CAM-bb02903dab73, audit/smoke-v5-01: EN_COLA, cero solicitudes,
+maximo un envío, sin reintentos. Ledger anterior copiado mediante lectura inmutable;
+originales intactos. NO iniciar API real sin autorización nueva. Comando preparado:
+.\.venv\Scripts\python.exe research_cli.py start --workspace audit/smoke-v5-01 --campaign CAM-bb02903dab73 --allow-real-api
+
+Publicación: PR draft apilado sobre PR #10, sin fusionar. URL/CI del SHA exacto
+quedarán en audit/v5-published-pr.json y audit/v5-ci.json y en el cuerpo del PR.
+No incluir audit/, datos/PDF/SQLite ni borrados locales ajenos de instaladores.
+
+Pendientes científicos: validación real autorizada de Gemini, investigación NQ
+con evidencia independiente, revisión semántica de interpretaciones académicas,
+operadores adicionales solo auditados, tres candidatas independientes antes de
+cartera. Ninguna demo acredita rentabilidad ni fidelidad microestructural de OHLC.
+Ver REPORT_V5.md, INTERPRETACION_V5.md y ARQUITECTURA_INVESTIGADOR.md.
+
+---
+Historial de trabajo (los estados ACTIVA/PENDIENTE siguientes están superados):
+
+# V5 — cierre en ejecución, 2026-11-17
+
+Continuar hasta terminar; NO reiniciar implementación. Rama codex/v5-scientific-contract.
+Último código: 19dd886. Commits nuevos: 0c255fc (evidencia/rúbrica/demo), c7f2c75
+(búsqueda y revisión de modelo integradas), ed7a167 y 19dd886 (integridad).
+
+Estado real:
+- 45 pruebas focalizadas aprobadas (389.27s), audit/v5-final-targeted.txt.
+- BOM/plan anterior: 2 passed; caché/archivo: 4 passed; plan corrupto: 4 passed.
+- Suite completa ACTIVA sobre 19dd886: audit/v5-verified-full.txt, sesión 21579.
+  NO editar ningún Python mientras se ejecuta. Solo leer el resultado.
+- audit/v5-release-full.txt y audit/v5-release-final-full.txt fueron INTERRUMPIDAS
+  para corregir integridad; no declararlas aprobadas.
+- Demo final: audit/v5-verified-paper-demo, job 271f697dbf00, 36 backtests,
+  Gemini simulado una llamada, replay exacto, holdout cerrado. PF 0.381/0.169,
+  rechazada. Fuente real, pasaje seleccionado; no réplica ni lectura completa.
+- Originales: 368 hashes intactos en audit/v5-preservation-current.json.
+- PR #10 sigue draft, sin fusionar, mergeable, CI Windows/Linux verde.
+- El índice de código se revisó: sin datos/credenciales. Borrados de instaladores
+  son ajenos: conservarlos fuera del commit. audit/, PDF, SQLite y datos no publicar.
+
+Próximos pasos concretos:
+1. Leer audit/v5-verified-full.txt. Corregir solo fallos reales y repetir si hace falta.
+2. Con suite verde, ejecutar python audit/prepare_v5_smoke.py: crea SOLO una campaña
+   EN_COLA nueva, hereda ledger anterior desde backup readonly, no llama Gemini.
+   Nunca ejecutar start real sin autorización nueva. Límites locales previos 1 RPM,
+   3 RPD, máximo un envío, sin reintentos; no se reconsultó cuota del proveedor.
+3. Completar REPORT_V5.md y esta continuidad con resultados exactos y campaña nueva.
+4. Revisar/stage SOLO AGENTS.md y los cuatro documentos V5; commit de documentación.
+5. Actualizar audit/v5-pr.md y título en audit/publish_v5.py (aún dice fase 1).
+   Push rama, crear PR draft sobre codex/gemini-503-recovery (PR #10), sin merge.
+6. Verificar CI SHA exacto con audit/check_v5_ci.py; corregir fallos si aparecen.
+
+CLI: --scientific-contract, --research-plan research_plan_v5.example.json,
+--candidate-source-id permite revisión citada de texto archivado. academic_searches
+son consultas congeladas; metadata sola = SOURCE_UNAVAILABLE. Interpretación Gemini
+NO verificada semánticamente; no puntuar información ausente ni certificar réplica.
+Nuevas campañas CLI V5 prerregistran scientific_paper_period_guard; período publicado
+solapado/desconocido bloquea evidencia forward favorable, sin feedback a TRAIN.
+
+La revisión automática bloqueó un commit por cuota en la sesión anterior; ahora
+se guardó correctamente. La cancelación de pytest por PID fue rechazada y se resolvió
+verificando comando/carpeta/creación con handle antes de detener solo nuestro proceso.
+No hay autorización para Gemini real, trading, modificar main ni fusionar PR.
+
+---
+# V5 — estado 2026-11-16
+
+Continuar hasta terminar la misión, sin reiniciar ni duplicar trabajo.
+Rama codex/v5-scientific-contract; commits bedcc69 (Fase 3) y a0991dc (política Fase 4).
+Fase 2: 251 passed, 1 skipped, 0 failed, audit/v5-generic-full.txt.
+Fase 3: 258 passed, 1 skipped, 0 failed, 1517.47s, audit/v5-phase3-full.txt.
+Demo CAM-635ed1e36afa: A/B/C simulados, pausa tras 1, reanudación a 3,
+replay exacto y holdout null. Fuente C sintética, no lectura de paper real.
+
+Fase 4 en desarrollo: research_policy.py y conexión discovery_v4/research_cli.
+Asignación inmutable por dataset, claims transaccionales/idempotentes, prioridad
+prerregistrada y presupuesto 60/25/15 configurable. Pruebas en ejecución:
+audit/v5-policy-focused.txt. NO modificar Python mientras se ejecutan.
+Pendiente: cerrar pruebas Fase 4, suite completa, commit; después rúbrica/evidencia
+académica de Fase 5, integración final, demo con paper real, PR borrador y CI.
+No hay autorización nueva para Gemini real. No anunciar V5 completa.
+
+---
+# V5 — continuar Fase 2 (2026-11-11)
+
+El usuario volvió a pedir continuar HASTA TERMINAR V5, no detenerse al cerrar Fase 1.
+Rama codex/v5-scientific-contract; commits cba1c32 (contrato), a16b237 (aislamiento
+pytest), a3bf708 (IDs dinámicos y ejecutor compartido). Ningún PR fusionado.
+
+Fase 1 COMPLETA: 247 passed, 1 skipped, 0 failed, 1310.99s;
+audit/v5-final-suite.txt. Demo final CAM-e372e0ce9a38, tres ciclos, replay exacto.
+Fase 2: 25 pruebas focalizadas pasaron (185.36s), 9 de contabilidad después (9.02s).
+Suite completa Fase 2 corriendo: audit/v5-generic-full.txt, basetemp audit/v5-generic-full.
+NO editar Python mientras corre. Leer resultado antes de iniciar Fase 3.
+
+Próximos pasos: cerrar Fase 2, implementar registro auditado y entropía causal
+(Fase 3), ROBUST_EDGE_FIRST/cola (4), evidencia académica/SSRN/rúbrica (5),
+integración y pruebas finales. Usar operadores actuales, sin eval/exec ni nuevas
+infraestructuras. Mantener todos los gates y no usar OOS en generación.
+REPORT_V5.md refleja límites actuales. No anunciar V5 completa.
+La fase 11 real requiere autorización nueva y no debe ejecutarse durante desarrollo.
+Preservar los borrados ajenos de instaladores; no incluir audit/, históricos ni SQLite.
+
+---
+## Registro de fases anteriores
+
+# V5 — Fase 1 en verificación (2026-11-11)
+
+Rama codex/v5-scientific-contract, commit cba1c32, base PR #10 sin fusionar.
+Contrato científico separado del ejecutor, activable con --scientific-contract.
+26 pruebas focalizadas pasaron. Suite inicial interrumpida para proteger la colección pytest contra dotenv.
+Regresión de aislamiento en subproceso: 1 passed. Suite final: audit/v5-final-suite.txt.
+Demo inicial aprobada; demo final: audit/v5-final-demo.txt. No editar Python hasta terminar ambas.
+No repetir ni sobrescribir esas carpetas. Próximo paso: leer resultados, corregir
+fallos reales si existen, y solo después avanzar al motor de IDs dinámicos.
+REPORT_V5.md enumera capacidades implementadas y pendientes. V5 no está terminada.
+No ejecutar Gemini real ni reenviar campañas previas; holdout cerrado.
+
+---
+## Continuidad anterior
+
 # Corrección Gemini + DSL / HTTP — cierre 2026-11-11
 
 Rama codex/gemini-503-recovery; código guardado en 93110ab. Base PR #9 sin fusionar.
