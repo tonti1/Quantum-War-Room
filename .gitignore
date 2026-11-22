@@ -31,6 +31,7 @@ backup*/
 *.zip
 ui_preferences.json
 /experiments/
+scientific_artifacts/
 
 # Local audit records and maintenance scripts stay on disk
 /audit/*

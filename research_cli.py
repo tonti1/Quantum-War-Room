@@ -29,7 +29,7 @@ def configure(workspace):
     return workspace
 
 
-def create(workspace,source=None,cycles=15,total_hypotheses=30,model='fixture',limits=None,source_ids=None,single_request=False,scientific_contract=False,research_plan=None,candidate_source_ids=None):
+def create(workspace,source=None,cycles=15,total_hypotheses=30,model='fixture',limits=None,source_ids=None,single_request=False,scientific_contract=False,research_plan=None,candidate_source_ids=None,statistical_config=None):
     if single_request and cycles!=1:raise ValueError('Single-request smoke requires --cycles 1')
     from experiment_nq_m1 import prepare
     workspace=Path(workspace).resolve()
@@ -61,6 +61,12 @@ def create(workspace,source=None,cycles=15,total_hypotheses=30,model='fixture',l
          'respect_risk_headroom':True,'gemini_limits':{model:limits} if limits else {}}
     if single_request:cfg['gemini_max_attempts']=1
     if scientific_contract:cfg.update(proposal_contract_version=5,scientific_paper_period_guard=True)
+    if statistical_config is not None:
+        if not scientific_contract:raise ValueError('Statistical validation requires scientific contract')
+        if set(statistical_config)-{'data_audit','horizons','criteria'}:raise ValueError('Invalid statistical configuration')
+        cfg.update(statistical_validation=True,data_audit=statistical_config.get('data_audit',{}),
+                   statistical_horizons=statistical_config.get('horizons',[1,5,15]),
+                   statistical_criteria=statistical_config.get('criteria',{}))
     if candidate_source_ids:
         if not scientific_contract:raise ValueError('Model passage review requires V5')
         cfg['scientific_candidate_source_ids']=candidate_source_ids
@@ -189,6 +195,7 @@ def main(argv=None):
     p.add_argument('--watch-hours',type=float,default=0)
     p.add_argument('--single-request',action='store_true',help='Persist a one-send smoke budget; no automatic retry')
     p.add_argument('--scientific-contract',action='store_true',help='Use the V5 scientific-only proposal contract for a new campaign')
+    p.add_argument('--statistical-config',type=Path,help='Preregister Data Auditor and Statistical Validator configuration for a new campaign')
     p.add_argument('--research-plan',type=Path,help='Preregister ROBUST_EDGE_FIRST allocation/questions JSON')
     p.add_argument('--paper-request',type=Path,help='Bounded scholarly search/import/review/assessment JSON; no Gemini calls')
     p.add_argument('--candidate-source-id',action='append',default=[],help='Archived text for a quoted model review, not pre-verified methodology')
@@ -196,7 +203,8 @@ def main(argv=None):
     if a.command=='create':
         print(create(a.workspace,a.source,a.cycles,a.total_hypotheses,a.model,
                      json.loads(a.limits.read_text(encoding='utf-8-sig')) if a.limits else None,a.source_id,a.single_request,a.scientific_contract,
-                     json.loads(a.research_plan.read_text(encoding='utf-8-sig')) if a.research_plan else None,a.candidate_source_id));return
+                     json.loads(a.research_plan.read_text(encoding='utf-8-sig')) if a.research_plan else None,a.candidate_source_id,
+                     json.loads(a.statistical_config.read_text(encoding='utf-8-sig')) if a.statistical_config else None));return
     workspace=configure(a.workspace)
     if a.command=='paper':
         if not a.paper_request:p.error('--paper-request is required')
