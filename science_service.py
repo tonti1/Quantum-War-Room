@@ -6,7 +6,7 @@ from pathlib import Path
 import pandas as pd
 import core
 from lab_runtime import exclusive_run
-from data_auditor import audit, digest, markdown
+from data_auditor import audit, digest, markdown, VERSION as AUDIT_VERSION
 from statistical_validator import contract, study, adjusted_pvalues
 
 
@@ -45,7 +45,7 @@ def history(scope):
 
 
 def audit_cached(frame, config=None, requirements=None):
-    key=hashlib.sha256(json.dumps([1,digest(frame),config or {},requirements or {}],sort_keys=True).encode()).hexdigest()
+    key=hashlib.sha256(json.dumps([AUDIT_VERSION,digest(frame),config or {},requirements or {}],sort_keys=True).encode()).hexdigest()
     with exclusive_run('data-audit',key):
         saved=get('data-audits',key)
         if saved:

@@ -192,6 +192,9 @@ def study(frame, raw, stop=lambda:False):
 
 def default_contract(formula, frame, hypothesis, cfg):
     from data_auditor import digest
+    fields=('point_value_per_lot','commission_roundtrip_usd_per_lot','spread_points','slippage_points')
+    if any(k not in cfg or cfg[k] is None for k in fields):
+        raise ValueError('Explicit execution costs and point value required; unknown is not zero')
     return {'id':hashlib.sha256(json.dumps(formula,sort_keys=True).encode()).hexdigest(),
         'description':hypothesis.get('hypothesis','Audited formula event study'),
         'rationale':hypothesis.get('rationale','Preregistered formula-conditioned signed returns'),

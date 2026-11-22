@@ -24,7 +24,8 @@ def formula():
 
 def specification(frame):
     return default_contract(formula(),frame,{'hypothesis':'Signed intrabar displacement predicts next open return','rationale':'Synthetic test only'},
-        {'statistical_horizons':[1],'scientific_max_hypotheses':1,'statistical_criteria':{
+        {'point_value_per_lot':1.,'commission_roundtrip_usd_per_lot':0.,'spread_points':0.,'slippage_points':0.,
+         'statistical_horizons':[1],'scientific_max_hypotheses':1,'statistical_criteria':{
             'min_events':30,'min_sessions':10,'bootstrap':999,'block_sessions':3,'embargo_bars':1}})
 
 
@@ -79,6 +80,15 @@ def test_optional_missing_volume_does_not_block_ohlc_hypothesis():
     assert audit(f)['status']=='PASS_WITH_WARNINGS'
     assert audit(f,requirements={'volume':True})['status']=='FAIL'
     assert audit(f,requirements={'order_flow':True})['status']=='FAIL'
+
+
+def test_metadata_cannot_substitute_missing_volume_or_costs():
+    f=data(n=100)
+    assert audit(f,requirements={'volume':True})['status']=='FAIL'
+    assert audit(f,{'instrument':{'volume_kind':'real'}},{'real_volume':True})['status']=='FAIL'
+    f['TickVolume']=100
+    assert audit(f,{'instrument':{'volume_kind':'real'}},{'real_volume':True})['status']=='FAIL'
+    with pytest.raises(ValueError,match='unknown is not zero'):default_contract(formula(),f,{}, {})
 
 
 def test_train_memory_never_exposes_validation_statistics():

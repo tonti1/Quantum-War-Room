@@ -5,7 +5,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-VERSION = 1
+VERSION = 2
 
 
 def digest(frame):
@@ -149,7 +149,10 @@ def audit(frame, config=None, requirements=None):
     if {'Bid','Ask'}<=set(frame):
         bad=~np.isfinite(frame[['Bid','Ask']]).all(axis=1)|(frame.Ask<frame.Bid)|(frame.Bid<=0)
         if bad.any(): issue('INVALID_BID_ASK',bad,'error')
-    if requirements.get('real_volume') and metadata.get('volume_kind')!='real': issue('REAL_VOLUME_REQUIRED',severity='error',count=1)
+    if requirements.get('volume') and not {'Volume','TickVolume','RealVolume'}.intersection(frame):
+        issue('VOLUME_REQUIRED',severity='error',count=1)
+    if requirements.get('real_volume') and (metadata.get('volume_kind')!='real' or not {'Volume','RealVolume'}.intersection(frame)):
+        issue('REAL_VOLUME_REQUIRED',severity='error',count=1)
     if requirements.get('order_flow'): issue('ORDER_FLOW_UNAVAILABLE',severity='error',count=1,detail='M1 OHLCV does not contain signed trades or order book')
     if requirements.get('bid_ask') and not ({'Bid','Ask'}<=set(frame) and metadata.get('bid_ask_provenance')):
         issue('BID_ASK_REQUIRED',severity='error',count=1)
