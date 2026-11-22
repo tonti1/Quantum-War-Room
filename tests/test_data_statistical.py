@@ -224,3 +224,12 @@ def test_raw_duplicate_blocks_campaign_before_generation(tmp_path):
     assert discovery_v4.run(job,lambda *a:pytest.fail('Generator ran before data audit'))==[]
     assert core.get_job(job)['status']=='PAUSADO'
     assert any('DUPLICATE_TIMESTAMP' in codes(r) for r in history('data-audits'))
+
+
+def test_populated_data_auditor_page():
+    from science_service import audit_cached
+    from streamlit.testing.v1 import AppTest
+    audit_cached(data(n=100),{'frequency':'15min'})
+    app=AppTest.from_string("from science_page import render\nrender('Data Auditor')").run(timeout=30)
+    assert not app.exception
+    assert any(m.label=='Anomalías' for m in app.metric)

@@ -114,3 +114,5 @@ de audit/data-statistical-demo-final devolvieron COMPLETED / PROMISING.
 Se conservan 40 backtests y un resultado estadístico: no se repitió el cálculo.
 Preservación final: 368 archivos originales comparados por SHA, cero cambios
 (audit/data-statistical-preservation.json).
+
+Comprobacion adicional posterior, sin cambios de codigo: test_populated_data_auditor_page, 1 passed en 13.50 s. Verifica el informe guardado y el grafico de cobertura en Streamlit. La suite completa local anterior conserva sus 304 passed; CI ejecuta tambien esta regresion adicional.
