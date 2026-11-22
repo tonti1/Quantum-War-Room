@@ -1,7 +1,7 @@
 # Data Auditor + Statistical Validator — informe de entrega
 
-Fecha: 2026-11-21. Rama: codex/data-auditor-statistical-validator, basada en V5 / PR #11.
-Estado de alcance: PARTIALLY_VERIFIED para investigación real; implementación local verificada con suite completa. No se fusiona main. Código: 123f4d2. Las limitaciones externas de procedencia/calendario y Gemini real se detallan abajo.
+Fecha: 2026-11-22. Rama: codex/data-auditor-statistical-validator, basada en V5 / PR #11.
+Estado de alcance: PARTIALLY_VERIFIED para investigación real; implementación local verificada con suite completa. No se fusiona main. Código: 2051450. Las limitaciones externas de procedencia/calendario y Gemini real se detallan abajo.
 
 ## Arquitectura y cambios
 
@@ -116,3 +116,26 @@ Preservación final: 368 archivos originales comparados por SHA, cero cambios
 (audit/data-statistical-preservation.json).
 
 Comprobacion adicional posterior, sin cambios de codigo: test_populated_data_auditor_page, 1 passed en 13.50 s. Verifica el informe guardado y el grafico de cobertura en Streamlit. La suite completa local anterior conserva sus 304 passed; CI ejecuta tambien esta regresion adicional.
+
+Revision final de contratos (2051450): volumen real declarado exige tambien
+una columna de volumen real disponible; los costos desconocidos no se convierten
+en cero. Se versiono la cache a v2 para no reutilizar auditorias obsoletas.
+24 pruebas focalizadas aprobadas (71.47 s). Suite completa final y nueva demo
+en ejecucion, con codigo congelado; esta seccion se cierra con sus resultados.
+
+## Cierre final, 2026-11-22
+
+Codigo final 2051450: **306 passed, 1 skipped, 0 failed** en 1390.09 s
+(23:10), 26623 avisos. Log audit/science-v2-full.txt. La omision local
+preexistente es reportlab.pdfgen; CI instala reportlab. Los resultados anteriores
+del documento son verificaciones intermedias, no el total final.
+
+Demo final actualizada: audit/data-statistical-demo-v2, job e28daa29128e;
+40 backtests, una respuesta SDK simulada, cero llamadas reales, decision
+PROMISING exclusivamente sintetica, dos auditorias, replay exacto, recuperacion
+sin duplicados y holdout cerrado. El estudio historico REJECTED se conserva
+sin repetirse ni usarse para cambiar parametros.
+
+PR en borrador: https://github.com/tonti1/Quantum-War-Room/pull/12 .
+La evidencia Windows/Linux del SHA exacto final se adjunta al cuerpo del PR.
+No se fusiona el PR ni sus dependencias.

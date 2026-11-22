@@ -1,3 +1,52 @@
+# Entrega Data Auditor / Statistical Validator — 2026-11-22
+
+Rama codex/data-auditor-statistical-validator. Codigo final 2051450.
+PR #12 draft sobre PR #11: https://github.com/tonti1/Quantum-War-Room/pull/12
+No fusionar; no Gemini real.
+
+- Suite final: 306 passed, 1 skipped, 0 failed, 1390.09 s.
+  audit/science-v2-full.txt. Omision local reportlab; instalado en CI.
+- Demo final audit/data-statistical-demo-v2: job e28daa29128e, 40 backtests,
+  replay exacto, recuperacion sin duplicados, SDK simulado 1, real 0, holdout cerrado.
+- Auditoria cache v2; costos obligatorios y columnas reales de volumen comprobadas.
+- Historico ya estudiado: audit/data-statistical-real-prefix-02/SUMMARY.json,
+  REJECTED. No repetir ni cambiar parametros por ese resultado.
+- CI final y SHA: audit/data-statistical-ci.json y cuerpo del PR.
+- Reporte completo: REPORT_DATA_STATISTICAL.md. Demos/SQLite/datos quedan ignorados.
+- Borrados locales de instaladores son ajenos y no se incluyeron.
+
+Limites externos: calendario/procedencia del contrato y costos reales del broker
+no certificados; Gemini real no ejecutado. No hay evidencia de rentabilidad.
+No reiniciar la implementacion ni duplicar pruebas ya verificadas sin cambios nuevos.
+
+---
+Historial anterior (ACTIVA/PENDIENTE superados por el cierre anterior):
+
+# Cierre pendiente de verificacion final — 2026-11-21
+
+Rama codex/data-auditor-statistical-validator. PR #12 draft sobre PR #11; no fusionar.
+Ultimo commit LOCAL 2051450 (todavia no subido): volumen requerido debe existir
+y costos del contrato deben ser explicitos. Cache Data Auditor version 2.
+24 tests focalizados passed en 71.47 s: audit/science-v2-targeted.txt.
+
+- Suite completa sobre 2051450 ACTIVA: audit/science-v2-full.txt, sesion 53596.
+- Demo sobre mismo codigo ACTIVA: audit/data-statistical-demo-v2.txt, sesion 79566.
+- NO editar Python durante ejecucion; hashes de replay incluyen codigo raiz.
+- Anterior suite: 304 passed / 1 skipped; regresiones posteriores se verifican
+  en la suite final. Reportlab ausente localmente, instalado en CI.
+- Anterior demo: 40 backtests, replay exacto, sin API real ni holdout.
+- Historico ya estudiado y REJECTED en audit/data-statistical-real-prefix-02;
+  no repetir busquedas. El cambio final solo endurece contratos/metadatos.
+
+Proximo: leer logs finales, corregir solo fallos reales, actualizar REPORT_DATA_STATISTICAL.md
+y esta continuidad con evidencia; commit docs; push; verificar CI SHA nuevo usando
+python audit/check_data_statistical_ci.py y --finalize cuando ambos jobs pasen.
+PR https://github.com/tonti1/Quantum-War-Room/pull/12.
+No publicar audit/, scientific_artifacts, datos, SQLite ni borrados locales ajenos.
+
+---
+Historial anterior (estados superados):
+
 # Data Auditor + Statistical Validator — 2026-11-21
 
 Rama codex/data-auditor-statistical-validator, basada en PR #11 sin fusionar.
