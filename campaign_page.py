@@ -26,6 +26,8 @@ def render_campaign_page():
     with st.expander('Crear campaña supervisada',expanded=not bool(all_campaigns())):
         mathematical=st.checkbox('Descubridor matemático V4 (DSL auditado)',value=False)
         scientific=st.checkbox('V4.1: contrato científico e incertidumbre',value=False,disabled=not mathematical)
+        statistical=st.checkbox('Data Auditor + Statistical Validator antes del backtest',value=False,disabled=not mathematical or not scientific)
+        statistical_settings=st.text_area('Protocolo estadístico JSON (campaña nueva)',value='{"data_audit":{"frequency":"1min"},"horizons":[1,5,15],"criteria":{}}',disabled=not statistical)
         verified_sources=st.checkbox('V4.2: fuentes revisadas y diversidad forward',value=False,disabled=not scientific or not mathematical)
         source_ids=[]
         laboratories=False
@@ -65,6 +67,11 @@ def render_campaign_page():
                     campaign_cfg={**setup['config'],'v4_pipeline':mathematical,
                                   'mathematical_discovery_v4':mathematical}
                     if mathematical and scientific:
+                        if statistical:
+                            settings=json.loads(statistical_settings)
+                            if set(settings)-{'data_audit','horizons','criteria'}:raise ValueError('Configuración estadística desconocida')
+                            campaign_cfg.update(statistical_validation=True,data_audit=settings.get('data_audit',{}),
+                                                statistical_horizons=settings.get('horizons',[1,5,15]),statistical_criteria=settings.get('criteria',{}))
                         campaign_cfg.update(scientific_v41=True,scientific_max_hypotheses=int(hypothesis_budget),
                                             max_drawdown_strategy_pct=float(scientific_dd))
                         if verified_sources:campaign_cfg.update(scientific_v42=True,scientific_source_ids=source_ids,independence_max_abs_correlation=.6)

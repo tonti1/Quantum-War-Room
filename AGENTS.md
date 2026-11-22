@@ -54,3 +54,12 @@
   Las nuevas campañas CLI prerregistran scientific_paper_period_guard; solapamiento
   o período desconocido impiden evidencia forward favorable sin retroalimentar TRAIN.
   Caché/planes corruptos deben detenerse como integridad, no rechazo científico.
+
+- Data Auditor / Statistical Validator: auditar TRAIN crudo antes del normalizador.
+  Calendario/timezone/instrumento desconocidos nunca se inventan; volumen opcional
+  no bloquea una hipótesis OHLC, pero order flow requiere datos no presentes en M1.
+  Estudios mediante science_service: contrato y presupuesto congelados, entradas
+  next-open, purging/embargo, bootstrap conjunto de eventos/control por días,
+  Bonferroni secuencial y BY descriptivo. VALIDATION nunca retroalimenta TRAIN;
+  FINAL_HOLDOUT sellado. No alterar históricos ni políticas de campañas previas.
+  Demo: python demo_data_statistical.py --output CARPETA_NUEVA.

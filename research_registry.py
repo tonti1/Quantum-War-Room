@@ -238,6 +238,7 @@ def upsert_candidate(job_id,attempt,family,spec,assessment,config,source_label='
         'risk_multiplier':assessment.get('risk_multiplier',1.0),
         'risk_candidates':assessment.get('risk_candidates',[]),
         'failure_class':assessment.get('failure_class','NO_CLASIFICADA'),
+        'statistical_validation':assessment.get('statistical_validation'),
     }
     # No se reescribe la historia de una estrategia ni se reduce su estado OOS.
     with _db() as c:

@@ -1,0 +1,15 @@
+{
+  "data_audit": {
+    "frequency": "1min",
+    "instrument": {"symbol": "unspecified", "volume_kind": "unknown"}
+  },
+  "horizons": [1, 5, 15],
+  "criteria": {
+    "alpha": 0.05,
+    "min_events": 30,
+    "min_sessions": 20,
+    "bootstrap": 24999,
+    "block_sessions": 5,
+    "min_net_mean": 0.0
+  }
+}

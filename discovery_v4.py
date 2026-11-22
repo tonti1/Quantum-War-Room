@@ -43,6 +43,11 @@ def training_memory(dataset_hash,laboratory=None):
 def training_context(record):
     result={k:record.get(k) for k in ('formula_id','family','hypothesis','reasons','base','stress','scope')}
     if 'nested_validation' in record:result['reasons']=record['training_reasons']
+    statistical=record.get('statistical_validation')
+    if statistical and statistical.get('scope')=='TRAIN':
+        result['statistical_train']={'status':statistical['status'],
+            'reasons':sorted({reason for test in statistical.get('tests',[]) for reason in test.get('reasons',[])}),
+            'tests':[{k:t.get(k) for k in ('horizon','direction','events','sessions','status')} for t in statistical.get('tests',[])]}
     return result
 
 
@@ -130,6 +135,21 @@ def run(job_id,generator=None):
             raise ValueError('V4.1 CPU budget must be positive and <=3600 seconds')
         budget=int(cfg.get('max_attempts',2))
         if not 1<=budget<=20:raise ValueError('V4 requires 1..20 hypotheses')
+        if cfg.get('statistical_validation'):
+            from data_auditor import load_raw
+            from science_service import audit_cached
+            raw=load_raw(job['data_path'],cfg.get('data_audit',{}).get('source_timezone'))
+            if raw.index.tz is None:raise ValueError('Data Auditor requires verified source timezone')
+            # Establish partition using timestamps only, never values outside TRAIN.
+            topology=pd.DataFrame(index=raw.index[~raw.index.isna()].unique().sort_values())
+            if cfg.get('v4_pipeline'):
+                from v4_lifecycle import partition
+                raw_end=partition(topology)[0].index[-1]
+            else:raw_end=topology.index[split_by_sessions(topology)[0]-1]
+            quality=audit_cached(raw.loc[(raw.index<=raw_end)|raw.index.isna()],cfg.get('data_audit',{}))
+            if quality['status']=='FAIL':
+                core.update_job(job_id,status='PAUSADO',stage='Data Auditor FAIL',error=quality['audit_id'])
+                return []
         frame=core.load_data(job['data_path'])
         if cfg.get('data_timeframe_minutes'):frame=core.resample_ohlc(frame,int(cfg['data_timeframe_minutes']))
         pivot,meta=split_by_sessions(frame)
@@ -262,10 +282,19 @@ def run(job_id,generator=None):
                     result={**prior,'duplicate':True}
                 else:
                     execution_cfg={**cfg,'scientific_contract':contract} if contract else cfg
-                    if pipeline:
+                    statistical=None
+                    if cfg.get('statistical_validation'):
+                        from statistical_validator import default_contract
+                        from science_service import run as validate_events
+                        statistical=validate_events(train,default_contract(formula,train,hypothesis,cfg),cfg.get('data_audit',{}),stop)
+                    if statistical and statistical['status']!='PROMISING':
+                        result={'specs':specs,'approved_train':False,'reasons':['statistical_'+statistical['status'].lower()],
+                                'base':{},'stress':{},'score':-1e30}
+                    elif pipeline:
                         result=optimize(train,specs,family,execution_cfg,stop,on_variant=lambda n:
                             remember(scope,f'variant:{attempt}:{n}',{'attempt':attempt,'variant':n}))
                     else:result=optimize(train,specs,family,execution_cfg,stop)
+                    if statistical:result['statistical_validation']={k:v for k,v in statistical.items() if k not in ('events','regimes')}
                     result.update({'family':family,'formula_id':identity(formula),'version':4,'hypothesis':hypothesis,
                                    'training_dataset_sha256':train_hash,'laboratory':laboratory})
                     remember('v4-science',key,result)

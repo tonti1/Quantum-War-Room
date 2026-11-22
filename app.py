@@ -80,7 +80,7 @@ def read_report(job_id):
 # Navegación independiente: evita reconstruir ~40 inputs en cada refresco del monitor.
 with st.sidebar:
     st.markdown('### ◈ QUANTUM CONTROL')
-    page=st.radio('Navegación',['Centro de comando','Configuración','Memoria y bitácoras','Strategy Vault','Investigación autónoma'],
+    page=st.radio('Navegación',['Centro de comando','Configuración','Memoria y bitácoras','Strategy Vault','Investigación autónoma','Data Auditor','Statistical Validator'],
                   label_visibility='collapsed',key='qwr_page')
     if page=='Centro de comando':
         saved_setup=current_setup()
@@ -90,6 +90,10 @@ with st.sidebar:
         st.info('Los cambios de parámetros se hacen en Configuración y se aplican a nuevas misiones.')
     st.caption('Investigación cuantitativa · No ejecuta operaciones reales')
 
+if page in ('Data Auditor','Statistical Validator'):
+    from science_page import render
+    render(page)
+    st.stop()
 if page=='Investigación autónoma':
     from campaign_page import render_campaign_page
     render_campaign_page()
