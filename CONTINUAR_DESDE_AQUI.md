@@ -1,3 +1,24 @@
+# Data Auditor + Statistical Validator — 2026-11-21
+
+Rama codex/data-auditor-statistical-validator, basada en PR #11 sin fusionar.
+Implementación actual en data_auditor.py, statistical_validator.py, science_service.py,
+science_page.py, science_cli.py y conexiones existentes. No reiniciar ni duplicar.
+
+- 21 pruebas nuevas aprobadas antes de la última ampliación de tests.
+- Demo final audit/data-statistical-demo-final: 40 backtests, SDK simulado 1, API real 0,
+  replay exacto y reanudación sin duplicados. PROMISING sintético, no rentabilidad.
+- Histórico: audit/data-statistical-real-prefix-02; 389668 barras auditadas, 30000
+  barras TRAIN estudiadas, REJECTED, archivo original intacto y holdout sin leer.
+- Suite completa final: 304 passed, 1 skipped, 0 failed; 1313.34 s.
+  Log audit/science-full.txt. Omisión preexistente reportlab; CI lo instala.
+- Código guardado en 123f4d2. No quedan fallos locales conocidos.
+- Publicación: PR draft sobre rama V5 / PR #11, sin merge. URL y evidencia de CI
+  exacta en audit/data-statistical-pr.json y audit/data-statistical-ci.json, y cuerpo del PR.
+- Documentación: REPORT_DATA_STATISTICAL.md. No publicar audit/ ni scientific_artifacts.
+- Los borrados de instaladores son ajenos: NO incluirlos. Sin autorización de merge
+  ni Gemini real. Mantener el smoke anterior en cola sin ejecutarlo.
+
+---
 # V5 — entrega verificada localmente, 2026-11-18
 
 Rama codex/v5-scientific-contract. Código 19dd886; no reiniciar ni duplicar.
